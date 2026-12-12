@@ -1,6 +1,8 @@
 # A two-hander in an office, cut like a dialogue scene: wide to establish, then
 # singles on whoever matters, a two-shot, and a tight single to finish.
 rig: human
+title: The Expense Report
+letterbox: 2.1                                  # a wider picture shape, with black bars
 duration: 20
 backdrop: { kind: room, hue: 205 }
 cast:                                           # look: 0 faces the viewer; 0.5 is a three-quarter turn toward where they face
@@ -18,10 +20,10 @@ beats:
   - { at: 17.6, who: vale,  do: idle, look: 0 }               # a slow look to camera
 shots:                                          # each shot holds until the next; the change is a hard cut
   - { at: 0.0,  size: wide }
-  - { at: 2.6,  size: medium, on: vale,  place: left }
-  - { at: 5.4,  size: medium, on: quinn, place: right }
-  - { at: 8.0,  size: close,  on: vale,  place: left, push: 0.08 }
-  - { at: 10.8, size: close,  on: quinn, place: right }
+  - { at: 2.6,  size: medium, on: vale }                          # no "place": she gets looking room on the side she faces
+  - { at: 5.4,  size: medium, on: quinn, frame: left }            # shot past a dark shape on the left
+  - { at: 8.0,  size: close,  on: vale,  push: 0.08 }
+  - { at: 10.8, size: close,  on: quinn }
   - { at: 12.4, size: two,    on: [vale, quinn] }
-  - { at: 16.2, size: close,  on: vale }
+  - { at: 16.2, size: close,  on: vale, via: fade }               # a quick dip to black instead of a cut
   - { at: 17.6, size: extreme, on: vale, push: 0.1 }

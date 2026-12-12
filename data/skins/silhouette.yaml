@@ -1,0 +1,70 @@
+# Shadow puppets, made cute: one flat black shape, a big round head, big glowing eyes.
+rig: human
+proportions:                              # a big head on a small body; face parts grow with the head
+  head: 1.9
+  eyes: 1.36
+  brows: 0.9
+  nose: 0.5
+  mouth: 0.75
+  neck: [1, 0.45]
+  torso: [0.9, 0.7]
+  leg: [1.15, 0.5]
+  arm: [1.1, 0.72]
+  fore: [1.1, 0.72]
+  hand: 1.2
+  foot: [1.15, 1.25]
+colors:
+  black: { h: 250, s: 14, l: 7 }
+  light: { h: 44, s: 60, l: 90 }
+parts:
+  leg:   { shape: tapered, n: 7, taper: 0.16, color: black }
+  foot:  { shape: superellipse, n: 2.6, color: black }
+  torso: { shape: tapered, n: 5, taper: [0.14, 0.26, weight], color: black }
+  neck:  { shape: superellipse, n: 8, color: black }
+  shirt: { shape: polygon, sides: 3, rotate: -90, color: black }
+  tie:   { shape: tapered, n: 3, taper: -0.45, color: black }
+  arm:   { shape: tapered, n: 5, taper: 0.1, color: black }
+  fore:  { shape: tapered, n: 5, taper: 0.14, color: black }
+  hand:  { shape: superellipse, n: 2, color: black }
+  head:  { shape: superellipse, n: 2.3, color: black, scale: [1.15, 1] }
+  hair:  { shape: superformula, m: [3, 6, energy], n1: 1.4, n2: 3, n3: 3, rotate: 90, color: black, scale: [0.9, 1.5] }
+  brows: { shape: superellipse, n: 4, color: black }
+  eyes:
+    anchor: [0.5, -0.35]
+    shape: superellipse
+    n: 2
+    color: light
+    scale: [1, 2]
+    swaps:
+      wide: { shape: superellipse, n: 2, scale: [1.35, 2.6] }
+      shut: { shape: superellipse, n: 2, scale: [1.2, 0.12] }
+  nose:  { shape: polygon, sides: 3, color: black }
+  mouth:
+    shape: superellipse
+    n: 3
+    color: black
+    swaps:
+      open: { shape: superellipse, n: 2.3, scale: [0.75, 3.4], color: light }
+      small: { shape: superellipse, n: 2.3, scale: [0.75, 1.7], color: light }
+      oh: { shape: superellipse, n: 2, scale: [0.45, 2.72], color: light }
+style: { fill: true, stroke: 0, rim: 0.22, limbs: tube }
+motion: { ease: linear, exaggeration: 0.9, fps: 12 }
+scene: { shadow: soft }
+light: [0, -1]                            # lit from behind and below: the rim catches the top edges
+backdrop:
+  wall: "#e9963f"
+  wallLow: "#c9702e"
+  rail: "#a4521f"
+  floor: "#2a1410"
+  base: "#160a08"
+  window: "#fbe3a8"
+  slat: "#a4521f"
+  frame: "#2a1410"
+  art: "#c9702e"
+  art2: "#c9702e"
+  cabinet: "#2a1410"
+  line: "#160a08"
+  glow: "rgba(255,226,150,0.85)"
+  foreground: "rgba(14,7,6,0.97)"
+grade: { vignette: 0.55, grain: 0.08 }
+caption: { fill: "#160a08", text: "#fbe3a8", radius: 22, font: serif }

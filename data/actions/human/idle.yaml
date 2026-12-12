@@ -1,8 +1,9 @@
-# Standing still: a breath, a slight sway, a blink.
+# Standing still: a slight sway, a blink, and the eyes darting to one side and back.
 duration: 3.2
+ease: inOut
 tracks:
-  torso.sy: { fn: bounce, amp: 0.012 }
   head.rot: { fn: sine, amp: 0.8 }
   armL.rot: { fn: sine, amp: 1.2 }
   armR.rot: { fn: sine, amp: 1.2, phase: 0.5 }
   eyes.swap: [[0, open], [0.88, shut], [0.93, open]]
+  eyes.x: [[0, 0], [0.3, 0], [0.33, 0.4], [0.52, 0.4], [0.55, 0], [0.68, 0], [0.71, -0.35], [0.8, -0.35], [0.83, 0], [1, 0]]

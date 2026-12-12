@@ -1,0 +1,71 @@
+# Rubber hose, made cute: black and cream, everything round, a huge head, tall pie eyes, big bounce.
+rig: human
+proportions:                              # a big head on a small body; face parts grow with the head
+  head: 1.9
+  eyes: 1.02
+  brows: 0.9
+  nose: 0.5
+  mouth: 0.75
+  neck: [1, 0.45]
+  torso: [0.9, 0.7]
+  leg: [1.15, 0.5]
+  arm: [1.1, 0.72]
+  fore: [1.1, 0.72]
+  hand: 1.2
+  foot: [1.15, 1.25]
+colors:
+  ink:   { h: 40, s: 6, l: 9 }
+  cream: { h: 44, s: 40, l: [88, 94, warmth] }
+parts:
+  leg:   { shape: superellipse, n: 5, color: ink, scale: [0.6, 1] }
+  foot:  { shape: superellipse, n: 2, color: ink, scale: [1.5, 1.9] }
+  torso: { shape: tapered, n: 2.3, taper: [-0.3, -0.1, weight], color: ink }
+  neck:  { shape: superellipse, n: 5, color: ink, scale: [0.7, 1] }
+  shirt: { shape: superellipse, n: 2, color: cream, scale: [1, 0.8] }
+  tie:   { shape: tapered, n: 2, taper: -0.5, color: ink }
+  arm:   { shape: superellipse, n: 5, color: ink, scale: [0.6, 1] }
+  fore:  { shape: superellipse, n: 5, color: ink, scale: [0.6, 1] }
+  hand:  { shape: superellipse, n: 2, color: cream, scale: [1.8, 1.5] }
+  head:  { shape: superellipse, n: 2.2, color: cream, scale: [1.25, 1] }
+  hair:  { shape: superellipse, n: 2, color: ink, scale: [1.05, 0.8] }
+  brows: { shape: superellipse, n: 2, color: ink }
+  eyes:
+    anchor: [0.5, -0.35]
+    shape: superellipse
+    n: 2
+    color: ink
+    scale: [1.1, 2.6]
+    swaps:
+      wide: { shape: superellipse, n: 2, scale: [1.5, 3.4] }
+      shut: { shape: superellipse, n: 2, scale: [1.5, 0.4] }
+  cheeks: { shape: superellipse, n: 2, color: "#d9cfb8" }
+  nose:  { shape: superellipse, n: 2, color: ink, scale: [1.3, 0.6], stroke: 0 }
+  mouth:
+    shape: superellipse
+    n: 2
+    color: ink
+    stroke: 0
+    swaps:
+      open: { shape: superellipse, n: 2, scale: [0.9, 5] }
+      small: { shape: superellipse, n: 2, scale: [0.9, 2.5] }
+      oh: { shape: superellipse, n: 2, scale: [0.54, 4.0] }
+style: { fill: true, stroke: 0.016, outer: 0.03, line: "#17150f", glint: true, limbs: tube }
+motion: { ease: outBack, exaggeration: 1.5, fps: null }
+scene: { shadow: soft }
+light: [0.6, 0.8]
+backdrop:
+  wall: "#cfc9ba"
+  wallLow: "#b4ae9f"
+  rail: "#8f897b"
+  floor: "#5d594f"
+  base: "#2c2a25"
+  window: "#efe9d8"
+  slat: "#a39d8e"
+  frame: "#1c1a16"
+  art: "#8f897b"
+  art2: "#efe9d8"
+  cabinet: "#77726a"
+  line: "#17150f"
+  foreground: "rgba(23,21,15,0.95)"
+grade: { grain: 0.2, vignette: 0.5, weave: 1.8, tint: "#f3e6c8", amount: 0.35 }
+caption: { fill: "#17150f", text: "#f3ecd8", radius: 0, font: serif }

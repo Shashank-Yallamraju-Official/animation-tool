@@ -9,6 +9,7 @@ export type Host = {
   theme(): Theme;
   useRig(rig: string): void;
   inScene(): boolean;
+  mono(): boolean;
   /** Start playback at normal speed (used when recording). */
   playFromStart(): void;
 };
@@ -100,7 +101,10 @@ export function createSceneView(host: Host) {
       el.style.left = `${(sh.at / sc.duration) * 100}%`;
       el.style.width = `${((end - sh.at) / sc.duration) * 100}%`;
       el.style.setProperty("--a", String(0.28 + (i % 2) * 0.22));
-      el.title = `shot ${i + 1}: ${sh.size} on ${sh.on.join(" and ")}, ${fmt(sh.at)}s to ${fmt(end)}s, subject ${sh.place}` + (sh.push ? `, push in ${Math.round(sh.push * 100)}%` : "");
+      el.title =
+        `shot ${i + 1}: ${sh.size} on ${sh.on.join(" and ")}, ${fmt(sh.at)}s to ${fmt(end)}s, subject ${sh.place}` +
+        (sh.push ? `, push in ${Math.round(sh.push * 100)}%` : "") +
+        (sh.via === "fade" ? ", arrives by fade" : "");
       cam.appendChild(el);
     });
     if (!sc.shots.length)
@@ -115,7 +119,7 @@ export function createSceneView(host: Host) {
 
   function draw() {
     if (!scene) return;
-    renderScene(ctx, scene, t, acts(), host.skin(), host.theme());
+    renderScene(ctx, scene, t, acts(), host.skin(), host.theme(), { mono: host.mono() });
     const f = t / scene.duration;
     scrub.value = String(Math.round(f * 1000));
     $("lanes").style.setProperty("--t", String(f));

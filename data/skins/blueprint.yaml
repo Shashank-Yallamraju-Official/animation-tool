@@ -1,0 +1,68 @@
+# Technical drawing, made cute: outlines only in one pen colour, a round head, big round eyes.
+rig: human
+proportions:                              # a big head on a small body; face parts grow with the head
+  head: 1.9
+  eyes: 1.27
+  brows: 0.9
+  nose: 0.5
+  mouth: 0.75
+  neck: [1, 0.45]
+  torso: [0.9, 0.7]
+  leg: [1.15, 0.5]
+  arm: [1.1, 0.72]
+  fore: [1.1, 0.72]
+  hand: 1.2
+  foot: [1.15, 1.25]
+colors:
+  pen: { pick: ["#163f80", "#1d4f9c", "#2a63b8"], by: warmth }
+parts:
+  leg:   { shape: tapered, n: 7, taper: 0.16, color: pen }
+  foot:  { shape: superellipse, n: 2.6, color: pen }
+  torso: { shape: tapered, n: 3, taper: [0.14, 0.26, weight], color: pen }
+  neck:  { shape: superellipse, n: 8, color: pen }
+  shirt: { shape: polygon, sides: 3, rotate: -90, color: pen }
+  tie:   { shape: tapered, n: 3, taper: -0.45, color: pen }
+  arm:   { shape: tapered, n: 5, taper: 0.1, color: pen }
+  fore:  { shape: tapered, n: 5, taper: 0.14, color: pen }
+  hand:  { shape: superellipse, n: 2.6, color: pen }
+  head:  { shape: superellipse, n: 2.3, color: pen, scale: [1.15, 1] }
+  hair:  { shape: rose, k: 4, color: pen }
+  brows: { shape: superellipse, n: 4, color: pen }
+  eyes:
+    anchor: [0.5, -0.35]
+    shape: superellipse
+    n: 2
+    color: pen
+    scale: [1, 1.9]
+    swaps:
+      wide: { shape: superellipse, n: 2, scale: [1.3, 2.5] }
+      shut: { shape: superellipse, n: 2, scale: [1.2, 0.2] }
+  nose:  { shape: polygon, sides: 3, rotate: 90, color: pen }
+  mouth:
+    shape: superellipse
+    n: 3
+    color: pen
+    swaps:
+      open: { shape: superellipse, n: 2.3, scale: [0.75, 3.4] }
+      small: { shape: superellipse, n: 2.3, scale: [0.75, 1.7] }
+      oh: { shape: superellipse, n: 2, scale: [0.45, 2.72] }
+style: { fill: false, stroke: 0.018, wobble: 0.004, limbs: tube }
+motion: { ease: linear, exaggeration: 1, fps: 24 }
+scene: { shadow: hard }
+backdrop:
+  wall: "#eaf0f6"
+  wallLow: "#eaf0f6"
+  rail: "#b9c9dd"
+  floor: "#dbe5f0"
+  base: "#b9c9dd"
+  window: "#f6f9fc"
+  slat: "#c6d4e6"
+  frame: "#eaf0f6"
+  art: "#f6f9fc"
+  art2: "#f6f9fc"
+  cabinet: "#eaf0f6"
+  line: "#1d4f9c"
+  grid: true
+  foreground: false
+grade: { grain: 0.08 }
+caption: { fill: "#1d4f9c", text: "#f6f9fc", radius: 0, font: mono }

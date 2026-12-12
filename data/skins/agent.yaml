@@ -2,14 +2,14 @@
 # Every part is still a formula; mostly tapered superellipses (trapezoids with soft corners).
 rig: human
 colors:                                   # each channel can follow a trait: [low, high, trait]
-  suit:  { h: [218, 28, energy], s: 16, l: [20, 36, weight] }
-  skin:  { h: 24, s: [34, 46, warmth], l: [44, 76, warmth] }
-  shade: { h: 20, s: [36, 46, warmth], l: [34, 64, warmth] }
-  hair:  { h: [16, 44, head], s: [30, 62, head], l: [10, 60, energy] }
-  tie:   { h: [352, 205, height], s: 58, l: 38 }
+  suit:  { pick: ["#27323f", "#3b4a44", "#4b3a34", "#3a3550", "#565b63"], by: energy }      # a fixed set of swatches
+  skin:  { pick: ["#8a5a3c", "#b07a52", "#cf9a72", "#e3b592", "#efcfb4"], by: warmth }
+  shade: { pick: ["#6f452c", "#93623f", "#b07d58", "#c69877", "#d8b193"], by: warmth }
+  hair:  { pick: ["#1b1716", "#3a2a1f", "#6a4a2c", "#a37a45", "#8d8f93"], by: head }
+  tie:   { pick: ["#b3402f", "#c98a2b", "#2f6f8f", "#7a3b62"], by: height }                  # the one accent in the frame
 parts:
-  leg:   { shape: tapered, n: 7, taper: 0.16, color: suit }
-  foot:  { shape: superellipse, n: 2.6, color: "#17181c" }
+  leg:   { shape: tapered, n: 7, taper: 0.16, color: suit, scale: [0.82, 1] }
+  foot:  { shape: tapered, n: 2.6, taper: -0.35, rotate: -90, color: "#17181c" }
   torso: { shape: tapered, n: 5, taper: [0.14, 0.26, weight], color: suit }
   neck:  { shape: superellipse, n: 8, color: shade }
   shirt: { shape: polygon, sides: 3, rotate: -90, color: "#f1f1ee" }
@@ -35,6 +35,25 @@ parts:
     stroke: 0
     swaps:
       open: { shape: superellipse, n: 2.3, scale: [0.75, 3.4], color: "#3b1518" }
-style: { fill: true, stroke: 0.028, line: "#111216" }
+      small: { shape: superellipse, n: 2.3, scale: [0.75, 1.7], color: "#3b1518" }
+      oh: { shape: superellipse, n: 2, scale: [0.45, 2.72], color: "#3b1518" }
+style: { fill: true, stroke: 0.014, outer: 0.034, line: "#111216", shade: 0.2, glint: true, limbs: tube }
 motion: { ease: inOut, exaggeration: 0.9, fps: 12 }       # limited animation, on twos
 scene: { shadow: soft }
+light: [0.6, 0.8]                         # light travels down and to the right: it comes from the upper left
+backdrop:                                 # the office, in this skin's colours
+  wall: "#9aa7a6"
+  wallLow: "#7f8f90"
+  rail: "#64767a"
+  floor: "#4a3f3a"
+  base: "#2b2523"
+  window: "#dfe9e4"
+  slat: "#b9c2bb"
+  frame: "#3a2d27"
+  art: "#c9a36a"
+  art2: "#8fa58c"
+  cabinet: "#6c7778"
+  line: "#111216"
+  foreground: "rgba(20,26,28,0.92)"
+grade: { tint: "#ffe9cf", amount: 0.22, vignette: 0.28, grain: 0.07 }
+caption: { fill: "#f4f0e6", text: "#16171b", radius: 6, font: sans }

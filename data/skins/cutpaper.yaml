@@ -1,0 +1,75 @@
+# Cut paper, made cute: chunky polygons with a white torn edge, big round eyes, pink paper cheeks.
+rig: human
+proportions:                              # a big head on a small body; face parts grow with the head
+  head: 1.9
+  eyes: 1.23
+  brows: 0.9
+  nose: 0.5
+  mouth: 0.75
+  neck: [1, 0.45]
+  torso: [0.9, 0.7]
+  leg: [1.15, 0.5]
+  arm: [1.1, 0.72]
+  fore: [1.1, 0.72]
+  hand: 1.2
+  foot: [1.15, 1.25]
+colors:
+  blush: { h: 350, s: 65, l: 76 }
+  suit: { pick: ["#c8694a", "#d9a441", "#5f8a72", "#5c7c99", "#9a6c8c"], by: energy }
+  skin: { pick: ["#a47a5c", "#c59b7a", "#dcbb9c", "#ead3ba"], by: warmth }
+  hair: { h: [20, 45, head], s: 40, l: [18, 55, energy] }
+  tie:  { h: [350, 60, height], s: 50, l: 45 }
+parts:
+  leg:   { shape: polygon, sides: 4, rotate: 45, color: suit }
+  foot:  { shape: polygon, sides: 5, color: "#2a2623" }
+  torso: { shape: tapered, n: 14, taper: [0.2, 0.34, weight], color: suit }
+  neck:  { shape: polygon, sides: 4, rotate: 45, color: skin }
+  shirt: { shape: polygon, sides: 3, rotate: -90, color: "#efe9dc" }
+  tie:   { shape: polygon, sides: 5, rotate: -90, color: tie }
+  arm:   { shape: tapered, n: 12, taper: 0.18, color: suit }
+  fore:  { shape: tapered, n: 12, taper: 0.22, color: suit }
+  hand:  { shape: polygon, sides: 5, rotate: 90, color: skin }
+  head:  { shape: polygon, sides: [7, 10, head], rotate: 90, color: skin }
+  hair:  { shape: polygon, sides: 5, rotate: 90, color: hair }
+  brows: { shape: polygon, sides: 4, rotate: 45, color: hair }
+  eyes:
+    anchor: [0.5, -0.35]
+    shape: polygon
+    sides: 8
+    color: "#1d1b1a"
+    scale: [1, 1.9]
+    swaps:
+      wide: { shape: polygon, sides: 8, scale: [1.3, 2.5] }
+      shut: { shape: polygon, sides: 4, rotate: 45, scale: [1.3, 0.25] }
+  cheeks: { shape: polygon, sides: 6, color: blush }
+  nose:  { shape: polygon, sides: 3, rotate: 90, color: hair, stroke: 0 }
+  mouth:
+    shape: polygon
+    sides: 4
+    rotate: 45
+    color: "#7a3530"
+    stroke: 0
+    swaps:
+      open: { shape: polygon, sides: 5, scale: [0.7, 3.2], color: "#3c1a18" }
+      small: { shape: polygon, sides: 5, scale: [0.7, 1.6], color: "#3c1a18" }
+      oh: { shape: superellipse, n: 2, scale: [0.42, 2.56], color: "#3c1a18" }
+style: { fill: true, stroke: 0.05, line: "#f3efe6", cast: 0.035, wobble: 0.007, glint: true }
+motion: { ease: linear, exaggeration: 0.85, fps: 8 }
+scene: { shadow: hard }
+light: [0.6, 0.8]
+backdrop:
+  wall: "#d8cdb6"
+  wallLow: "#c4b79c"
+  rail: "#a99a7c"
+  floor: "#7a5c44"
+  base: "#5a412f"
+  window: "#eef0e6"
+  slat: "#cfc7b2"
+  frame: "#5a412f"
+  art: "#c8694a"
+  art2: "#5f8a72"
+  cabinet: "#8b9aa0"
+  line: "#f3efe6"
+  foreground: "rgba(74,58,44,0.95)"
+grade: { grain: 0.18, vignette: 0.18, tint: "#fff3dc", amount: 0.3 }
+caption: { fill: "#f3efe6", text: "#3a2e25", radius: 3, font: serif }

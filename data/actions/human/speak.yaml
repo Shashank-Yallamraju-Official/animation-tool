@@ -1,7 +1,7 @@
-# Talking: the mouth flaps on an uneven cadence, the head nods, one hand gestures.
+# Talking: five mouth shapes on an uneven cadence, the head nods, one hand gestures.
 duration: 1.6
 tracks:
-  mouth.swap: [[0, open], [0.12, shut], [0.2, open], [0.36, shut], [0.44, open], [0.58, shut], [0.7, open], [0.84, shut]]
+  mouth.swap: [[0, small], [0.08, open], [0.16, oh], [0.24, shut], [0.3, open], [0.4, small], [0.48, shut], [0.55, oh], [0.64, open], [0.74, small], [0.84, shut]]
   head.rot: [0, -2.5, 1, -1.5, 0]
   head.y: [0, -0.02, 0, -0.015, 0]
   brows.y: [0, -0.7, 0, -0.5, 0]

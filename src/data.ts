@@ -3,7 +3,7 @@
 import { nearest, type Action, type EaseName, type Track, type Wave } from "./actions";
 import type { Character } from "./character";
 import { CURVES, WAVES } from "./curves";
-import { PROPS, RIGS, TRAIT_KEYS, partIds, type Traits } from "./rig";
+import { PROPS, RIGS, TRAIT_KEYS, partIds, rigOf, type Proportions, type Traits } from "./rig";
 import { SHOT_SIZES, type Beat, type CamKey, type Scene, type Shot } from "./scene";
 
 const EASES: readonly EaseName[] = ["linear", "inOut", "outBack"];
@@ -24,11 +24,29 @@ export type ShapeSpec = {
 export type SkinData = {
   id: string;
   rig: string;
+  /** Size multipliers per part: a number, or [width, height]. Face parts follow the head. */
+  proportions: Proportions;
   parts: Record<string, ShapeSpec>;
-  /** Named colours beyond the palette's four roles; each channel may follow a trait. */
-  colors: Record<string, { h: Param; s: Param; l: Param }>;
-  /** line: "self" | "paper" | "ink", or a literal colour like "#111". */
-  style: { fill: boolean; stroke: number; line: string; cast: number };
+  /** Named colours: computed from traits (h, s, l), or picked from a fixed list of swatches by a trait. */
+  colors: Record<string, { h: Param; s: Param; l: Param } | { pick: string[]; by: keyof Traits }>;
+  style: {
+    fill: boolean;
+    stroke: number; // inner line width, in character units
+    line: string; // "self" | "paper" | "ink" | "shade" (a darker tone of each fill) | a literal colour
+    cast: number; // hard offset shadow under each piece
+    outer: number; // a heavier line around the whole figure's silhouette
+    wobble: number; // hand-drawn boil: how far outlines jitter between redraws
+    shade: number; // cel shading: strength of the shadow on the side away from the light
+    rim: number; // strength of a light edge on the side facing the light
+    glint: boolean; // a highlight in each eye
+    limbs: "parts" | "tube"; // tube: each arm and leg is one curved stroke instead of rigid segments
+  };
+  light: [number, number]; // the direction light travels across the frame, e.g. [0.6, 0.8] is from upper left
+  /** Colours and switches for the set behind the characters, so it belongs to the skin. */
+  backdrop: Record<string, string | boolean>;
+  /** Finishing over the whole frame. */
+  grade: { tint: string; amount: number; vignette: number; grain: number; halftone: number; weave: number };
+  caption: { fill: string; text: string; radius: number; font: "sans" | "serif" | "mono" };
   palette: { hue: [number, number]; saturation: number; lightness: [number, number] };
   motion: { ease: EaseName; exaggeration: number; fps: number | null };
   scene: { shadow: "soft" | "hard" };
@@ -51,6 +69,8 @@ const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFin
 const isPair = (v: unknown): v is [number, number] => Array.isArray(v) && v.length === 2 && v.every(isNum);
 const idOf = (file: string) => file.replace(/^.*\//, "").replace(/\.ya?ml$/, "");
 const rigNames = Object.keys(RIGS);
+// What a skin may recolour or switch in the set. Colours are CSS colours; grid and foreground are on/off.
+export const BACKDROP_KEYS = ["wall", "wallLow", "rail", "floor", "base", "window", "slat", "frame", "art", "art2", "cabinet", "line", "glow", "grid", "foreground"] as const;
 
 function lineOf(text: string, needle: string): number {
   const i = text.split("\n").findIndex((l) => l.includes(needle));
@@ -146,6 +166,14 @@ export function assemble(src: { actions: Source[]; skins: Source[]; characters: 
     const colors: SkinData["colors"] = {};
     for (const [name, raw] of Object.entries(isObj(v.colors) ? v.colors : {})) {
       const c = isObj(raw) ? raw : {};
+      if (Array.isArray(c.pick)) {
+        // A fixed list of swatches; one of the character's traits chooses which.
+        if (!c.pick.length || !c.pick.every((x) => typeof x === "string")) err(s, name, `"${name}.pick" must be a list of colours.`);
+        else if (!(TRAIT_KEYS as readonly string[]).includes(String(c.by)))
+          err(s, name, `"${name}.by" must name a trait. Did you mean "${nearest(String(c.by), TRAIT_KEYS)}"?`);
+        else colors[name] = { pick: c.pick as string[], by: c.by as keyof Traits };
+        continue;
+      }
       const h = readParam(c.h, name), sat = readParam(c.s, name), l = readParam(c.l, name);
       if (h !== null && sat !== null && l !== null) colors[name] = { h, s: sat, l };
     }
@@ -195,12 +223,33 @@ export function assemble(src: { actions: Source[]; skins: Source[]; characters: 
       const spec = readSpec(raw, k);
       if (spec) parts[k] = spec;
     }
-    for (const id of PART_IDS)
-      if (id !== "root" && !parts[id] && !parts[id.replace(/[LR]$/, "")])
+    const proportions: Proportions = {};
+    for (const [k, val] of Object.entries(isObj(v.proportions) ? v.proportions : {})) {
+      if (!partKeys.includes(k)) err(s, k, `unknown part "${k}" in proportions. Did you mean "${nearest(k, partKeys)}"?`);
+      else if (isNum(val) && val > 0) proportions[k] = val;
+      else if (isPair(val) && val[0] > 0 && val[1] > 0) proportions[k] = val;
+      else err(s, k, `proportion "${k}" must be a number above 0, or [width, height].`);
+    }
+    for (const { id, optional } of rigOf(rig))
+      if (id !== "root" && !optional && !parts[id] && !parts[id.replace(/[LR]$/, "")])
         err(s, "parts", `no shape for part "${id}". It will be drawn as a plain ellipse.`);
     const st = isObj(v.style) ? v.style : {};
-    if (st.line !== undefined && !["self", "paper", "ink"].includes(String(st.line)) && !String(st.line).startsWith("#"))
-      err(s, "line", `unknown line "${st.line}". Use "self", "paper", "ink", or a literal colour like "#111".`);
+    if (st.line !== undefined && !["self", "paper", "ink", "shade"].includes(String(st.line)) && !String(st.line).startsWith("#"))
+      err(s, "line", `unknown line "${st.line}". Use "self", "paper", "ink", "shade", or a literal colour like "#111".`);
+    // Catch typos in the free-form blocks: every key must be one the tool knows.
+    const known = (block: string, obj: Record<string, unknown>, keys: readonly string[]) => {
+      for (const k of Object.keys(obj)) if (!keys.includes(k)) err(s, k, `unknown ${block} setting "${k}". Did you mean "${nearest(k, keys)}"?`);
+    };
+    const bd = isObj(v.backdrop) ? v.backdrop : {};
+    const gr = isObj(v.grade) ? v.grade : {};
+    const cap = isObj(v.caption) ? v.caption : {};
+    known("style", st, ["fill", "stroke", "line", "cast", "outer", "wobble", "shade", "rim", "glint", "limbs"]);
+    known("backdrop", bd, BACKDROP_KEYS);
+    known("grade", gr, ["tint", "amount", "vignette", "grain", "halftone", "weave"]);
+    known("caption", cap, ["fill", "text", "radius", "font"]);
+    const backdrop: SkinData["backdrop"] = {};
+    for (const [k, val] of Object.entries(bd)) if (typeof val === "string" || typeof val === "boolean") backdrop[k] = val;
+    const num = (val: unknown, d: number) => (isNum(val) ? val : d);
     const p = isObj(v.palette) ? v.palette : {};
     const m = isObj(v.motion) ? v.motion : {};
     const sc = isObj(v.scene) ? v.scene : {};
@@ -211,13 +260,36 @@ export function assemble(src: { actions: Source[]; skins: Source[]; characters: 
     skins.push({
       id: idOf(s.file),
       rig,
+      proportions,
       parts,
       colors,
       style: {
         fill: st.fill !== false,
         stroke: isNum(st.stroke) ? st.stroke : 0,
-        line: typeof st.line === "string" && (["paper", "ink"].includes(st.line) || st.line.startsWith("#")) ? st.line : "self",
-        cast: isNum(st.cast) ? st.cast : 0,
+        line: typeof st.line === "string" && (["paper", "ink", "shade"].includes(st.line) || st.line.startsWith("#")) ? st.line : "self",
+        cast: num(st.cast, 0),
+        outer: num(st.outer, 0),
+        wobble: num(st.wobble, 0),
+        shade: num(st.shade, 0),
+        rim: num(st.rim, 0),
+        glint: st.glint === true,
+        limbs: st.limbs === "tube" ? "tube" : "parts",
+      },
+      light: isPair(v.light) ? v.light : [0.6, 0.8],
+      backdrop,
+      grade: {
+        tint: typeof gr.tint === "string" ? gr.tint : "#ffffff",
+        amount: num(gr.amount, 0),
+        vignette: num(gr.vignette, 0),
+        grain: num(gr.grain, 0),
+        halftone: num(gr.halftone, 0),
+        weave: num(gr.weave, 0),
+      },
+      caption: {
+        fill: typeof cap.fill === "string" ? cap.fill : "",
+        text: typeof cap.text === "string" ? cap.text : "#1b1c22",
+        radius: num(cap.radius, 18),
+        font: cap.font === "serif" || cap.font === "mono" ? cap.font : "sans",
       },
       palette: {
         hue: isPair(p.hue) ? p.hue : [215, 18],
@@ -320,15 +392,21 @@ export function assemble(src: { actions: Source[]; skins: Source[]; characters: 
       else if (!(SHOT_SIZES as readonly string[]).includes(String(c.size)))
         err(s, tag, `shot at ${c.at}: unknown size "${c.size}". Did you mean "${nearest(String(c.size), SHOT_SIZES)}"?`);
       else if (missing) err(s, tag, `shot at ${c.at}: "${missing}" is not in the cast. Did you mean "${nearest(missing, names)}"?`);
-      else if (c.place !== undefined && !["left", "centre", "right"].includes(String(c.place)))
-        err(s, tag, `shot at ${c.at}: "place" must be left, centre or right.`);
+      else if (c.place !== undefined && !["auto", "left", "centre", "right"].includes(String(c.place)))
+        err(s, tag, `shot at ${c.at}: "place" must be auto, left, centre or right.`);
+      else if (c.frame !== undefined && !["left", "right"].includes(String(c.frame)))
+        err(s, tag, `shot at ${c.at}: "frame" must be left or right.`);
+      else if (c.via !== undefined && !["cut", "fade"].includes(String(c.via)))
+        err(s, tag, `shot at ${c.at}: "via" must be cut or fade.`);
       else
         shots.push({
           at: c.at,
           size: c.size as Shot["size"],
           on: on.length ? on : names,
-          place: (c.place as Shot["place"]) ?? "centre",
+          place: (c.place as Shot["place"]) ?? "auto",
           push: isNum(c.push) ? c.push : 0,
+          frame: c.frame as Shot["frame"],
+          via: c.via === "fade" ? "fade" : "cut",
         });
     }
     const bd = isObj(v.backdrop) ? v.backdrop : {};
@@ -336,6 +414,8 @@ export function assemble(src: { actions: Source[]; skins: Source[]; characters: 
       id: idOf(s.file),
       duration: v.duration,
       rig,
+      title: typeof v.title === "string" ? v.title : undefined,
+      letterbox: isNum(v.letterbox) && v.letterbox > 16 / 9 ? v.letterbox : undefined,
       backdrop: {
         kind: bd.kind === "room" ? "room" : "hills",
         hue: isNum(bd.hue) ? bd.hue : 230,

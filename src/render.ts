@@ -1,6 +1,6 @@
 import type { Action, EaseName, Track } from "./actions";
 import { WAVES } from "./curves";
-import { PROPS, PROP_REST, rigOf, type Prop, type Size, type Traits } from "./rig";
+import { CHAINS, PROPS, PROP_REST, rigOf, sizesOf, standing, type Prop, type Size, type Traits } from "./rig";
 import { drawFnFor, type Skin, type Theme } from "./skins";
 
 const EASE: Record<EaseName, (t: number) => number> = {
@@ -45,7 +45,25 @@ export function phaseOf(traits: Traits, action: Action, seconds: number): number
 // State over time: pose = f(rig, traits, action, phase, skin motion profile).
 // Pure. Positions are in character units, in root space.
 /** `extra` adds offsets on top of the clip, keyed "part.prop": how a scene turns a head. */
-export function pose(traits: Traits, action: Action, phase: number, skin: Skin, extra?: Record<string, number>): Pose {
+export function pose(traits: Traits, action: Action, phase: number, skin: Skin, extra?: Record<string, number>, time = 0): Pose {
+  // Every character carries a little asymmetry and a slow breath on top of whatever the clip says.
+  const all = standing(action.rig, traits, time);
+  for (const [k, v] of Object.entries(extra ?? {})) all[k] = (all[k] ?? 0) + v;
+  const now = solve(traits, action, phase, skin, all);
+  // Follow-through: loose parts (hair, tie, hands) swing toward where their parent was a moment ago.
+  const loose = rigOf(action.rig).filter((p) => p.lag && p.parent);
+  if (loose.length) {
+    const before = solve(traits, action, phase - 0.1 / action.duration, skin, all);
+    for (const part of loose) {
+      const a = now[part.parent!], b = before[part.parent!];
+      const swing = part.lag! * (b.rot - a.rot + (b.x - a.x) * 160);
+      now[part.id].rot += Math.max(-24, Math.min(24, swing));
+    }
+  }
+  return now;
+}
+
+function solve(traits: Traits, action: Action, phase: number, skin: Skin, extra?: Record<string, number>): Pose {
   const RIG = rigOf(action.rig);
   let s = (((phase % 1) + 1) % 1) * action.duration;
   if (skin.motion.fps) s = Math.floor(s * skin.motion.fps + 1e-6) / skin.motion.fps; // stepped playback
@@ -53,8 +71,7 @@ export function pose(traits: Traits, action: Action, phase: number, skin: Skin, 
   const ease = EASE[action.ease ?? skin.motion.ease];
   const ex = skin.motion.exaggeration;
 
-  const sizes: Record<string, Size> = {};
-  for (const p of RIG) sizes[p.id] = p.size(traits);
+  const sizes = sizesOf(RIG, traits, skin.proportions);
 
   const out: Pose = {};
   for (const part of RIG) {
@@ -91,6 +108,16 @@ export function pose(traits: Traits, action: Action, phase: number, skin: Skin, 
   return out;
 }
 
+export type DrawOpts = {
+  x: number;
+  y: number;
+  px: number;
+  flip?: boolean;
+  extra?: Record<string, number>;
+  time?: number; // seconds on the clock: drives the breath and the line boil
+  mono?: string | null; // silhouette test: draw everything as one flat shape in this colour
+};
+
 // Rendering: one pose in, one picture out. Draws a character with its ground
 // point at (x, y), one character unit = px pixels. `ghosts` are extra poses at
 // the given offsets (in seconds of clip time), drawn faintly: onion skinning.
@@ -101,14 +128,29 @@ export function drawCharacter(
   phase: number,
   skin: Skin,
   theme: Theme,
-  at: { x: number; y: number; px: number; flip?: boolean; extra?: Record<string, number> },
+  at: DrawOpts,
   ghosts: number[] = [],
 ) {
   const { px } = at;
-  const order = rigOf(action.rig).map((part, i) => ({ part, z: part.z ?? i })).sort((a, b) => a.z - b.z);
+  const time = at.time ?? 0;
   const colors = skin.palette(traits);
-  const drawPose = (p: Pose, alpha: number) => {
+  const order = rigOf(action.rig).map((part, i) => ({ part, z: part.z ?? i })).sort((a, b) => a.z - b.z);
+  // Tube limbs: each chain of segments is replaced by one curved stroke through its joints.
+  const chainOf = new Map<string, { segments: string[]; end: string }>();
+  if (skin.style.limbs === "tube") for (const c of CHAINS[action.rig] ?? []) for (const seg of c.segments) chainOf.set(seg, c);
+  const shared = { ctx, px, colors, theme, traits, flip: !!at.flip, frame: Math.floor(time * 8), mono: at.mono ?? null };
+
+  const drawPose = (p: Pose, alpha: number, pass: "outer" | "fill") => {
     for (const { part } of order) {
+      const chain = chainOf.get(part.id);
+      if (chain) {
+        if (part.id !== chain.segments[0]) continue;
+        const joints = [...chain.segments, chain.end].map((id) => ({ x: p[id].x * px, y: p[id].y * px }));
+        ctx.globalAlpha = p[part.id].o * alpha;
+        skin.tube({ ...shared, w: p[part.id].size.w * px, h: 0, pass, rot: 0 }, part.id, joints);
+        ctx.globalAlpha = 1;
+        continue;
+      }
       const draw = drawFnFor(skin, part.id);
       if (!draw) continue;
       const s = p[part.id];
@@ -117,12 +159,12 @@ export function drawCharacter(
       ctx.rotate((s.rot * Math.PI) / 180);
       ctx.scale(s.sx, s.sy);
       ctx.globalAlpha = s.o * alpha;
-      draw({ ctx, w: s.size.w * px, h: s.size.h * px, px, colors, theme, traits, swap: s.swap, pair: s.pair === undefined ? undefined : s.pair * px });
+      draw({ ...shared, w: s.size.w * px, h: s.size.h * px, swap: s.swap, pair: s.pair === undefined ? undefined : s.pair * px, pass, rot: s.rot });
       ctx.restore();
     }
   };
 
-  const p = pose(traits, action, phase, skin, at.extra);
+  const p = pose(traits, action, phase, skin, at.extra, time);
   ctx.save();
   ctx.translate(at.x, at.y);
   if (at.flip) ctx.scale(-1, 1);
@@ -136,8 +178,11 @@ export function drawCharacter(
   else ctx.rect(p.root.x * px - sw, -px * 0.02, sw * 2, px * 0.05);
   ctx.fill();
 
-  ghosts.forEach((off, i) => drawPose(pose(traits, action, phase + off / action.duration, skin, at.extra), 0.26 - i * 0.09));
-  drawPose(p, 1);
+  ghosts.forEach((off, i) => drawPose(pose(traits, action, phase + off / action.duration, skin, at.extra, time), 0.26 - i * 0.09, "fill"));
+  // Two passes give line weight: a heavy stroke around everything first, then the parts on top
+  // with their finer lines. Only the outside of the heavy stroke survives, as the silhouette.
+  if (skin.style.outer > 0 && !at.mono) drawPose(p, 1, "outer");
+  drawPose(p, 1, "fill");
   ctx.restore();
 }
 
@@ -151,10 +196,11 @@ export function render(
   skin: Skin,
   theme: Theme,
   ghosts: number[] = [],
+  opts: { time?: number; mono?: string | null } = {},
 ) {
   // Fit: tall characters scale down so a jump never leaves the cell.
-  const rootH = rigOf(action.rig)[0].size(traits).h;
+  const rootH = sizesOf(rigOf(action.rig), traits, skin.proportions).root.h;
   const px = Math.min(cell * 0.4, (cell * 0.76) / (rootH * 1.25));
   ctx.clearRect(0, 0, cell, cell);
-  drawCharacter(ctx, traits, action, phase, skin, theme, { x: cell / 2, y: cell * 0.86, px }, ghosts);
+  drawCharacter(ctx, traits, action, phase, skin, theme, { x: cell / 2, y: cell * 0.86, px, ...opts }, ghosts);
 }

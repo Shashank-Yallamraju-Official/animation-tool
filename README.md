@@ -19,6 +19,7 @@ npm run dev        # opens the grid at http://localhost:5199 with hot reload
 | `npx toon check` | Validate everything in `data/`. Errors name the file, the line, and the closest valid name. |
 | `npx toon build` | Write the whole grid as one page to `dist/toon-bench.html`. |
 | `npx toon new character <name> [seed]` | Pin a character as a file. |
+| Silhouette test (half-filled circle in the toolbar) | Shows every figure as a flat shape, to check the poses read. |
 | `npx toon new action <rig>/<name>` | Start a new action file for the `blob` or `human` rig. A new file is a new column. |
 
 ## Data
@@ -116,7 +117,44 @@ If a skin has no variant for a swap an action asks for, the base shape is used.
 
 Blob skins: `soft` (superellipses, smooth), `cutout` (polygons, on twos), `gielis` (superformula,
 on threes), `cycloid` (rolling-circle line art, on ones), `harmonic` (Fourier blobs).
-Human skins: `agent` (suits, flat colour, heavy ink outline, on twos), `noir` (the same in greys).
+Human skins: `agent` (suits, heavy outline, cel shading), `noir` (the same in greys, side-lit),
+and six big-headed ones: `midcentury`, `cutpaper`, `blueprint`, `hose`, `silhouette`, `clay`.
+
+#### Proportions, palette, light, set, and finish
+
+A skin can also reshape the figure and finish the whole frame. Everything here is optional.
+
+```yaml
+proportions:                 # size multipliers per part: a number, or [width, height]
+  head: 1.9                  # face parts and hair grow with the head
+  leg: [1.15, 0.5]
+colors:
+  suit: { pick: ["#27323f", "#3b4a44", "#4b3a34"], by: energy }   # fixed swatches, chosen by a trait
+  skin: { h: 24, s: [34, 46, warmth], l: [44, 76, warmth] }       # or computed from traits
+style:
+  stroke: 0.014              # inner line width
+  outer: 0.034               # a heavier line around the whole silhouette
+  line: "#111216"            # self | paper | ink | shade (a darker tone of each fill) | a colour
+  shade: 0.2                 # cel shading on the side away from the light
+  rim: 0.3                   # a light edge on the side facing the light
+  glint: true                # a highlight in each eye
+  wobble: 0.007              # hand-drawn boil: outlines jitter between redraws
+  cast: 0.035                # hard offset shadow under each piece
+  limbs: tube                # each arm and leg is one curved stroke through its joints
+light: [0.6, 0.8]            # the direction light travels; shared by shading and the set's shadows
+backdrop:                    # the room's colours, so the set belongs to the skin
+  wall: "#9aa7a6"            # also: wallLow, rail, floor, base, window, slat, frame, art, art2,
+  glow: "rgba(255,226,150,0.85)"   # cabinet, line, glow (a pool of light), grid, foreground
+grade: { tint: "#ffe9cf", amount: 0.22, vignette: 0.28, grain: 0.07, halftone: 0, weave: 0 }
+caption: { fill: "#f4f0e6", text: "#16171b", radius: 6, font: sans }      # sans | serif | mono
+```
+
+The human rig has an optional `cheeks` part: a skin that gives it a shape gets blush, the rest
+draw nothing. Mouths can define `small`, `open`, and `oh` swaps for lip shapes.
+
+Two things happen to every character regardless of skin: the `tilt` trait gives each one a
+slight built-in asymmetry (head tilt, uneven brows, hair parting), and a slow breath keeps a held
+pose from freezing. Hair, ties, and hands swing behind the body's motion and catch up.
 
 ### Scenes
 
@@ -170,9 +208,15 @@ shots:
 | `close` | Head and shoulders |
 | `extreme` | The face |
 
-`place` puts the subject on the left or right third of the frame (default `centre`). `push` is a
-slow push-in over the shot: `0.1` ends 10% tighter. In tight shots speech appears as a caption
-along the bottom instead of a bubble.
+`place` is `auto` by default: a lone subject gets looking room, sitting on a golden section with
+space on the side they face. `left`, `right`, and `centre` override it. `push` is a slow push-in
+over the shot: `0.1` ends 10% tighter. `frame: left` or `right` shoots past a dark out-of-focus
+shape on that side. `via: fade` arrives by a dip to black instead of a cut. The set behind the
+cast goes softer the tighter the shot. In tight shots speech appears as a caption along the bottom
+instead of a bubble.
+
+A scene can also set `title` (a card that opens it) and `letterbox` (a wider picture shape, such
+as `2.1`, made with black bars). Every scene fades out at the end.
 
 Open the scene view with the screen icon in the toolbar. Scrub with the slider or by dragging on a
 timeline lane. In `npm run dev`, the record button plays the scene once and saves it to
@@ -220,3 +264,4 @@ The page writes back to the same files: clicking a seed pins it as `data/charact
 4. Artwork skins: formula-based parts, wave cadences, anchors, swap sets (done; imported SVG or PNG parts still to come)
 5. Scene: several characters, background, camera, timeline, export (done)
 6. Human rig, head turns, shot-based camera with cuts, an office scene (done)
+7. Looks: proportions, fixed palettes, line weight, cel shading, tube limbs, follow-through, skin-aware sets, depth of field, film finish (done)

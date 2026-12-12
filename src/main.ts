@@ -35,6 +35,7 @@ let rows: Row[] = [];
 let playing = true;
 let speed = 1;
 let onion = false;
+let mono = false; // silhouette test: everything as a flat black shape
 let selected: { row: Row; action: Action } | null = null;
 let clock = 0;
 let last = performance.now();
@@ -241,11 +242,11 @@ function draw() {
   if (!skin) return;
   if (mode === "scene") return sceneView?.draw();
   for (const c of cells)
-    if (c.size) render(c.ctx, c.size, c.row.traits, c.action, phaseOf(c.row.traits, c.action, clock), skin, theme);
+    if (c.size) render(c.ctx, c.size, c.row.traits, c.action, phaseOf(c.row.traits, c.action, clock), skin, theme, [], { time: clock, mono: mono ? theme.ink : null });
   if (selected && solo?.size) {
     const { row, action } = selected;
     const phase = phaseOf(row.traits, action, clock);
-    render(solo.ctx, solo.size, row.traits, action, phase, skin, theme, onion ? ONION : []);
+    render(solo.ctx, solo.size, row.traits, action, phase, skin, theme, onion ? ONION : [], { time: clock, mono: mono ? theme.ink : null });
     if (playing) $<HTMLInputElement>("scrub").value = String(Math.round(phase * 1000));
   }
 }
@@ -436,6 +437,7 @@ function start() {
       if (skin.rig !== rig) setSkin(skins.find((s) => s.rig === rig)?.id ?? skin.id);
     },
     inScene: () => mode === "scene",
+    mono: () => mono,
     theme: () => theme,
     playFromStart: () => {
       setSpeed(1);
@@ -449,6 +451,11 @@ function start() {
     savedMode = localStorage.getItem("toon.mode");
   } catch {}
   setMode(location.hash === "#scene" || savedMode === "scene" ? "scene" : "bench");
+  $("mono").addEventListener("click", () => {
+    mono = !mono;
+    $("mono").setAttribute("aria-pressed", String(mono));
+    draw();
+  });
   $("coverage-toggle").addEventListener("click", () => {
     const show = $("coverage").hidden;
     $("coverage").hidden = !show;
