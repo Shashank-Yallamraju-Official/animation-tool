@@ -1,0 +1,27 @@
+# A two-hander in an office, cut like a dialogue scene: wide to establish, then
+# singles on whoever matters, a two-shot, and a tight single to finish.
+rig: human
+duration: 20
+backdrop: { kind: room, hue: 205 }
+cast:                                           # look: 0 faces the viewer; 0.5 is a three-quarter turn toward where they face
+  vale:  { seed: 4127, x: -4.4, look: 0.5 }
+  quinn: { seed: 2718, x: 1.0, face: left, look: 0.5 }
+beats:
+  - { at: 0.0,  who: vale,  do: move, to: -0.9, for: 2.6 }
+  - { at: 2.6,  who: vale,  do: speak, for: 2.6, say: "We need to talk about the expense report." }
+  - { at: 5.4,  who: quinn, do: speak, for: 2.4, say: "Which one?" }
+  - { at: 8.0,  who: vale,  do: speak, for: 2.6, say: "The one with the submarine." }
+  - { at: 10.8, who: quinn, do: react, for: 1.6 }
+  - { at: 12.4, who: quinn, do: shrug, for: 1.4 }
+  - { at: 13.8, who: quinn, do: speak, for: 2.2, say: "It was a rental." }
+  - { at: 16.2, who: vale,  do: react, for: 1.4 }
+  - { at: 17.6, who: vale,  do: idle, look: 0 }               # a slow look to camera
+shots:                                          # each shot holds until the next; the change is a hard cut
+  - { at: 0.0,  size: wide }
+  - { at: 2.6,  size: medium, on: vale,  place: left }
+  - { at: 5.4,  size: medium, on: quinn, place: right }
+  - { at: 8.0,  size: close,  on: vale,  place: left, push: 0.08 }
+  - { at: 10.8, size: close,  on: quinn, place: right }
+  - { at: 12.4, size: two,    on: [vale, quinn] }
+  - { at: 16.2, size: close,  on: vale }
+  - { at: 17.6, size: extreme, on: vale, push: 0.1 }

@@ -6,6 +6,7 @@ export type Wave = { fn: string; amp: number; cycles: number; phase: number; bia
 export type Track = number[] | [number, number][] | Wave;
 export type Action = {
   id: string;
+  rig: string; // which body plan this clip is authored for
   duration: number; // seconds at energy 0.5
   ease?: EaseName; // for keyframed tracks; overrides the skin's default
   tracks: Record<string, Track>; // "part.prop"

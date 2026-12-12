@@ -20,6 +20,12 @@ const polar = (r: (t: number) => number, turns = 1) =>
 export const CURVES: Record<string, CurveDef> = {
   // Lamé curve: |x|^n + |y|^n = 1.  n=2 circle, n>2 squircle, n=1 diamond, n<1 star.
   superellipse: { params: { n: 2 }, pts: (p) => sweep((t) => [sgnPow(Math.cos(t), 2 / p.n), sgnPow(Math.sin(t), 2 / p.n)]) },
+  // Tapered superellipse: a Lamé curve whose width grows or shrinks with height.
+  // High n gives a trapezoid, n near 2 an egg. taper > 0 is wider at the top.
+  tapered: {
+    params: { n: 4, taper: 0.2 },
+    pts: (p) => sweep((t) => [sgnPow(Math.cos(t), 2 / p.n) * (1 + p.taper * sgnPow(Math.sin(t), 2 / p.n)), sgnPow(Math.sin(t), 2 / p.n)]),
+  },
   // Gielis superformula: r = (|cos(mθ/4)|^n2 + |sin(mθ/4)|^n3)^(-1/n1).  m = number of lobes.
   superformula: {
     params: { m: 4, n1: 2, n2: 2, n3: 2 },

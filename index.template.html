@@ -1,5 +1,5 @@
 <title>Toon bench</title>
-<meta name="claude:search" content="Toon bench is a character animation test grid. Eight generated cut-out style characters each loop through four actions: idle, speak, move and react. Every shape is a formula (superellipses, superformula, cycloids, harmonic blobs) and every skin is swappable. You can lock and reroll characters, and open any cell in a solo view with a scrubber, slow motion, onion skinning and trait sliders. A coverage matrix shows which actions animate which parts. A scene view plays a short staged scene with a camera, speech bubbles and a timeline. A rigged 2D animation preview, like an animated model sheet.">
+<meta name="claude:search" content="Toon bench is a character animation test grid. Eight generated cut-out style characters each loop through four actions: idle, speak, move and react. Every shape is a formula (superellipses, superformula, cycloids, harmonic blobs) and every skin is swappable. You can lock and reroll characters, and open any cell in a solo view with a scrubber, slow motion, onion skinning and trait sliders. A coverage matrix shows which actions animate which parts. A scene view plays staged scenes, including a two-person office dialogue cut between wide, medium and close-up shots. A rigged 2D animation preview, like an animated model sheet.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400&display=swap">
 <style>
@@ -75,6 +75,7 @@ input[type="range"] { width: 100%; min-width: 0; accent-color: var(--accent); ma
 .lane::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--t) * 100%); width: 1.5px; background: var(--fg); }
 .beat { position: absolute; top: 2px; bottom: 2px; border-radius: 3px; background: hsl(var(--h) 45% 55%); opacity: .85; min-width: 2px; }
 .beat.say { background-image: radial-gradient(circle at 7px 50%, var(--paper) 2.2px, transparent 2.8px); }
+.shot { position: absolute; top: 2px; bottom: 2px; background: var(--fg); opacity: var(--a); border-radius: 3px; box-shadow: inset 2px 0 0 var(--bg); }
 .key { position: absolute; top: 4px; width: 8px; height: 8px; margin-left: -4px; background: var(--muted); transform: rotate(45deg); border-radius: 1px; }
 button[hidden] { display: none; }
 .coverage { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; overflow-x: auto; }

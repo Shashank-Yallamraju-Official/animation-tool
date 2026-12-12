@@ -12,7 +12,11 @@ export const DATA_DIR = join(ROOT, "data");
 function readDir(kind: string): Source[] {
   const dir = join(DATA_DIR, kind);
   if (!existsSync(dir)) return [];
-  return readdirSync(dir)
+  // One level of folders is allowed: actions are grouped by rig.
+  const files = readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? readdirSync(join(dir, e.name)).map((f) => join(e.name, f)) : [e.name],
+  );
+  return files
     .filter((f) => /\.ya?ml$/.test(f))
     .sort()
     .map((f) => {

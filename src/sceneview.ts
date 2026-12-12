@@ -1,12 +1,14 @@
 // The scene view: a 16:9 stage, a scrubber, and one timeline lane per cast member.
 import type { ToonData } from "./data";
-import { H, W, beatEnd, renderScene, type Scene } from "./scene";
+import { H, W, beatEnd, renderScene, shotEnd, type Scene } from "./scene";
 import type { Skin, Theme } from "./skins";
 
 export type Host = {
   data(): ToonData;
   skin(): Skin;
   theme(): Theme;
+  useRig(rig: string): void;
+  inScene(): boolean;
   /** Start playback at normal speed (used when recording). */
   playFromStart(): void;
 };
@@ -24,6 +26,8 @@ export function createSceneView(host: Host) {
   let t = 0;
   let recorder: MediaRecorder | null = null;
 
+  const acts = () => host.data().actions.filter((a) => a.rig === scene?.rig);
+
   function apply() {
     const { scenes, dev } = host.data();
     scene = scenes.find((s) => s.id === scene?.id) ?? scenes[0] ?? null;
@@ -40,6 +44,7 @@ export function createSceneView(host: Host) {
     sel.hidden = scenes.length < 2;
     $("export").hidden = !dev || typeof MediaRecorder === "undefined";
     if (scene) t = Math.min(t, scene.duration);
+    if (scene && host.inScene()) host.useRig(scene.rig);
     lanes();
     draw();
   }
@@ -50,7 +55,7 @@ export function createSceneView(host: Host) {
     box.replaceChildren();
     if (!scene) return;
     const sc = scene;
-    const actionIds = host.data().actions.map((a) => a.id);
+    const actionIds = acts().map((a) => a.id);
     const row = (label: string, title: string) => {
       const who = document.createElement("span");
       who.className = "who";
@@ -87,19 +92,30 @@ export function createSceneView(host: Host) {
         lane.appendChild(el);
       }
     }
-    const cam = row("cam", "Camera keys");
-    for (const k of sc.camera) {
+    const cam = row("cam", sc.shots.length ? "Shots: each block is one framing; each boundary is a cut" : "Camera keys");
+    sc.shots.forEach((sh, i) => {
+      const end = shotEnd(sc, sh);
       const el = document.createElement("i");
-      el.className = "key";
-      el.style.left = `${(k.at / sc.duration) * 100}%`;
-      el.title = `camera at ${fmt(k.at)}s: x ${k.x}, y ${k.y}, zoom ${k.zoom}`;
+      el.className = "shot";
+      el.style.left = `${(sh.at / sc.duration) * 100}%`;
+      el.style.width = `${((end - sh.at) / sc.duration) * 100}%`;
+      el.style.setProperty("--a", String(0.28 + (i % 2) * 0.22));
+      el.title = `shot ${i + 1}: ${sh.size} on ${sh.on.join(" and ")}, ${fmt(sh.at)}s to ${fmt(end)}s, subject ${sh.place}` + (sh.push ? `, push in ${Math.round(sh.push * 100)}%` : "");
       cam.appendChild(el);
-    }
+    });
+    if (!sc.shots.length)
+      for (const k of sc.camera) {
+        const el = document.createElement("i");
+        el.className = "key";
+        el.style.left = `${(k.at / sc.duration) * 100}%`;
+        el.title = `camera at ${fmt(k.at)}s: x ${k.x}, y ${k.y}, zoom ${k.zoom}`;
+        cam.appendChild(el);
+      }
   }
 
   function draw() {
     if (!scene) return;
-    renderScene(ctx, scene, t, host.data().actions, host.skin(), host.theme());
+    renderScene(ctx, scene, t, acts(), host.skin(), host.theme());
     const f = t / scene.duration;
     scrub.value = String(Math.round(f * 1000));
     $("lanes").style.setProperty("--t", String(f));
@@ -152,6 +168,7 @@ export function createSceneView(host: Host) {
   $("scene-select").addEventListener("change", () => {
     scene = host.data().scenes.find((s) => s.id === $<HTMLSelectElement>("scene-select").value) ?? scene;
     t = 0;
+    if (scene) host.useRig(scene.rig);
     lanes();
     draw();
   });

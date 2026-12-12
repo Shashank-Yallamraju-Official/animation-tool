@@ -3,8 +3,8 @@
 import { nearest, type Action, type EaseName, type Track, type Wave } from "./actions";
 import type { Character } from "./character";
 import { CURVES, WAVES } from "./curves";
-import { PART_IDS, PROPS, TRAIT_KEYS, type Traits } from "./rig";
-import type { Beat, CamKey, Scene } from "./scene";
+import { PROPS, RIGS, TRAIT_KEYS, partIds, type Traits } from "./rig";
+import { SHOT_SIZES, type Beat, type CamKey, type Scene, type Shot } from "./scene";
 
 const EASES: readonly EaseName[] = ["linear", "inOut", "outBack"];
 
@@ -16,12 +16,19 @@ export type ShapeSpec = {
   rotate?: Param; // degrees
   scale?: [number, number];
   anchor?: [number, number];
+  color?: string; // a colour role from the skin, or a literal like "#f2f2f2"
+  fill?: boolean; // override the skin's style for this part
+  stroke?: number;
   swaps?: Record<string, ShapeSpec>;
 };
 export type SkinData = {
   id: string;
+  rig: string;
   parts: Record<string, ShapeSpec>;
-  style: { fill: boolean; stroke: number; line: "self" | "paper" | "ink"; cast: number };
+  /** Named colours beyond the palette's four roles; each channel may follow a trait. */
+  colors: Record<string, { h: Param; s: Param; l: Param }>;
+  /** line: "self" | "paper" | "ink", or a literal colour like "#111". */
+  style: { fill: boolean; stroke: number; line: string; cast: number };
   palette: { hue: [number, number]; saturation: number; lightness: [number, number] };
   motion: { ease: EaseName; exaggeration: number; fps: number | null };
   scene: { shadow: "soft" | "hard" };
@@ -43,6 +50,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const isPair = (v: unknown): v is [number, number] => Array.isArray(v) && v.length === 2 && v.every(isNum);
 const idOf = (file: string) => file.replace(/^.*\//, "").replace(/\.ya?ml$/, "");
+const rigNames = Object.keys(RIGS);
 
 function lineOf(text: string, needle: string): number {
   const i = text.split("\n").findIndex((l) => l.includes(needle));
@@ -61,6 +69,13 @@ export function assemble(src: { actions: Source[]; skins: Source[]; characters: 
   const actions: Action[] = [];
   for (const s of src.actions.filter(usable)) {
     const v = s.value as Record<string, unknown>;
+    // The folder names the rig: data/actions/<rig>/<action>.yaml
+    const rig = s.file.split("/").slice(-2)[0];
+    if (!rigNames.includes(rig)) {
+      errors.push(`${s.file}  actions live in a folder named after their rig. "${rig}" is not a rig. Did you mean "${nearest(rig, rigNames)}"?`);
+      continue;
+    }
+    const PART_IDS = partIds(rig);
     if (!isNum(v.duration) || v.duration <= 0) {
       err(s, "duration", `"duration" must be a number of seconds greater than 0.`);
       continue;
@@ -103,16 +118,20 @@ export function assemble(src: { actions: Source[]; skins: Source[]; characters: 
         err(s, key, `"${key}" must be a list of numbers, a list of [time, value] pairs, or a wave like { fn: sine, amp: 0.1 }.`);
       else tracks[key] = track as Track;
     }
-    actions.push({ id: idOf(s.file), duration: v.duration, ease, tracks, swaps });
+    actions.push({ id: idOf(s.file), rig, duration: v.duration, ease, tracks, swaps });
   }
 
   const skins: SkinData[] = [];
   for (const s of src.skins.filter(usable)) {
     const v = s.value as Record<string, unknown>;
     // Artwork: one formula per part. handL/handR and footL/footR may share "hand" and "foot".
-    const curveNames = Object.keys(CURVES);
-    const SPEC_KEYS = ["shape", "rotate", "scale", "anchor", "swaps"];
-    const readParam = (val: unknown, where: string): Param | null => {
+    const rig = v.rig === undefined ? "blob" : String(v.rig);
+    if (!rigNames.includes(rig)) {
+      err(s, "rig", `unknown rig "${rig}". Did you mean "${nearest(rig, rigNames)}"?`);
+      continue;
+    }
+    const PART_IDS = partIds(rig);
+    function readParam(val: unknown, where: string): Param | null {
       if (isNum(val)) return val;
       if (Array.isArray(val) && val.length === 3 && isNum(val[0]) && isNum(val[1])) {
         if ((TRAIT_KEYS as readonly string[]).includes(val[2])) return [val[0], val[1], val[2]];
@@ -121,7 +140,16 @@ export function assemble(src: { actions: Source[]; skins: Source[]; characters: 
       }
       err(s, where, `"${where}" must be a number, or [low, high, trait].`);
       return null;
-    };
+    }
+    const curveNames = Object.keys(CURVES);
+    const SPEC_KEYS = ["shape", "rotate", "scale", "anchor", "color", "fill", "stroke", "swaps"];
+    const colors: SkinData["colors"] = {};
+    for (const [name, raw] of Object.entries(isObj(v.colors) ? v.colors : {})) {
+      const c = isObj(raw) ? raw : {};
+      const h = readParam(c.h, name), sat = readParam(c.s, name), l = readParam(c.l, name);
+      if (h !== null && sat !== null && l !== null) colors[name] = { h, s: sat, l };
+    }
+    const roles = ["body", "head", "limb", "eye", ...Object.keys(colors)];
     const readSpec = (raw: unknown, where: string): ShapeSpec | null => {
       if (!isObj(raw) || !curveNames.includes(String(raw.shape))) {
         const got = isObj(raw) ? raw.shape : raw;
@@ -137,6 +165,12 @@ export function assemble(src: { actions: Source[]; skins: Source[]; characters: 
           if (r !== null) spec.rotate = r;
         } else if (k === "scale") spec.scale = isPair(val) ? val : isNum(val) ? [val, val] : undefined;
         else if (k === "anchor") spec.anchor = isPair(val) ? val : undefined;
+        else if (k === "fill") spec.fill = val !== false;
+        else if (k === "stroke") spec.stroke = isNum(val) ? val : undefined;
+        else if (k === "color") {
+          if (typeof val === "string" && (val.startsWith("#") || roles.includes(val))) spec.color = val;
+          else err(s, `color: ${val}`, `unknown colour "${val}" for "${where}". Use a literal like "#f2f2f2" or one of: ${roles.join(", ")}.`);
+        }
         else if (k === "swaps") {
           spec.swaps = {};
           for (const [name, sub] of Object.entries(isObj(val) ? val : {})) {
@@ -152,7 +186,7 @@ export function assemble(src: { actions: Source[]; skins: Source[]; characters: 
       return spec;
     };
     const parts: Record<string, ShapeSpec> = {};
-    const partKeys = [...PART_IDS.filter((p) => p !== "root"), "hand", "foot"];
+    const partKeys = [...new Set(PART_IDS.filter((p) => p !== "root").flatMap((p) => [p, p.replace(/[LR]$/, "")]))];
     for (const [k, raw] of Object.entries(isObj(v.parts) ? v.parts : {})) {
       if (!partKeys.includes(k)) {
         err(s, k, `unknown part "${k}". Did you mean "${nearest(k, partKeys)}"?`);
@@ -165,8 +199,8 @@ export function assemble(src: { actions: Source[]; skins: Source[]; characters: 
       if (id !== "root" && !parts[id] && !parts[id.replace(/[LR]$/, "")])
         err(s, "parts", `no shape for part "${id}". It will be drawn as a plain ellipse.`);
     const st = isObj(v.style) ? v.style : {};
-    if (st.line !== undefined && !["self", "paper", "ink"].includes(String(st.line)))
-      err(s, "line", `unknown line "${st.line}". Use "self", "paper" or "ink".`);
+    if (st.line !== undefined && !["self", "paper", "ink"].includes(String(st.line)) && !String(st.line).startsWith("#"))
+      err(s, "line", `unknown line "${st.line}". Use "self", "paper", "ink", or a literal colour like "#111".`);
     const p = isObj(v.palette) ? v.palette : {};
     const m = isObj(v.motion) ? v.motion : {};
     const sc = isObj(v.scene) ? v.scene : {};
@@ -176,11 +210,13 @@ export function assemble(src: { actions: Source[]; skins: Source[]; characters: 
       err(s, "shadow", `unknown shadow "${sc.shadow}". Use "soft" or "hard".`);
     skins.push({
       id: idOf(s.file),
+      rig,
       parts,
+      colors,
       style: {
         fill: st.fill !== false,
         stroke: isNum(st.stroke) ? st.stroke : 0,
-        line: st.line === "paper" || st.line === "ink" ? st.line : "self",
+        line: typeof st.line === "string" && (["paper", "ink"].includes(st.line) || st.line.startsWith("#")) ? st.line : "self",
         cast: isNum(st.cast) ? st.cast : 0,
       },
       palette: {
@@ -216,9 +252,14 @@ export function assemble(src: { actions: Source[]; skins: Source[]; characters: 
 
   // Scenes come last: they refer to actions and pinned characters by name.
   const scenes: Scene[] = [];
-  const actionIds = actions.map((a) => a.id);
   for (const s of (src.scenes ?? []).filter(usable)) {
     const v = s.value as Record<string, unknown>;
+    const rig = v.rig === undefined ? "blob" : String(v.rig);
+    if (!rigNames.includes(rig)) {
+      err(s, "rig", `unknown rig "${rig}". Did you mean "${nearest(rig, rigNames)}"?`);
+      continue;
+    }
+    const actionIds = actions.filter((a) => a.rig === rig).map((a) => a.id);
     if (!isNum(v.duration) || v.duration <= 0) {
       err(s, "duration", `"duration" must be a number of seconds greater than 0.`);
       continue;
@@ -237,7 +278,7 @@ export function assemble(src: { actions: Source[]; skins: Source[]; characters: 
       } else if (isNum(m.seed)) character = { seed: m.seed };
       else err(s, who, `cast member "${who}" needs a "seed" number or a "character" name.`);
       if (m.face !== undefined && m.face !== "left" && m.face !== "right") err(s, who, `"face" must be "left" or "right".`);
-      if (character) cast[who] = { character, x: isNum(m.x) ? m.x : 0, face: m.face === "left" ? "left" : "right" };
+      if (character) cast[who] = { character, x: isNum(m.x) ? m.x : 0, face: m.face === "left" ? "left" : "right", look: isNum(m.look) ? m.look : 0 };
     }
     const names = Object.keys(cast);
     const beats: Beat[] = [];
@@ -248,7 +289,7 @@ export function assemble(src: { actions: Source[]; skins: Source[]; characters: 
       else if (!names.includes(String(b.who)))
         err(s, tag, `beat at ${b.at}: "${b.who}" is not in the cast.${names.length ? ` Did you mean "${nearest(String(b.who), names)}"?` : ""}`);
       else if (!actionIds.includes(String(b.do)))
-        err(s, `do: ${b.do}`, `beat at ${b.at}: unknown action "${b.do}". Did you mean "${nearest(String(b.do), actionIds)}"?`);
+        err(s, `do: ${b.do}`, `beat at ${b.at}: the ${rig} rig has no action "${b.do}". Did you mean "${nearest(String(b.do), actionIds)}"?`);
       else
         beats.push({
           at: b.at,
@@ -258,6 +299,7 @@ export function assemble(src: { actions: Source[]; skins: Source[]; characters: 
           to: isNum(b.to) ? b.to : undefined,
           say: typeof b.say === "string" ? b.say : undefined,
           face: b.face === "left" || b.face === "right" ? b.face : undefined,
+          look: isNum(b.look) ? b.look : undefined,
         });
     }
     const camera: CamKey[] = [];
@@ -267,11 +309,40 @@ export function assemble(src: { actions: Source[]; skins: Source[]; characters: 
       else camera.push({ at: c.at, x: isNum(c.x) ? c.x : 0, y: isNum(c.y) ? c.y : -1.1, zoom: isNum(c.zoom) && c.zoom > 0 ? c.zoom : 1 });
     }
     if (!camera.length) camera.push({ at: 0, x: 0, y: -1.1, zoom: 1 });
+    // Shots: each one is a framing that holds until the next. The change between them is a cut.
+    const shots: Shot[] = [];
+    for (const raw of Array.isArray(v.shots) ? v.shots : []) {
+      const c = isObj(raw) ? raw : {};
+      const on = (Array.isArray(c.on) ? c.on : c.on === undefined ? [] : [c.on]).map(String);
+      const missing = on.find((w) => !names.includes(w));
+      const tag = `size: ${c.size}`;
+      if (!isNum(c.at)) err(s, tag, `every shot needs a numeric "at" time.`);
+      else if (!(SHOT_SIZES as readonly string[]).includes(String(c.size)))
+        err(s, tag, `shot at ${c.at}: unknown size "${c.size}". Did you mean "${nearest(String(c.size), SHOT_SIZES)}"?`);
+      else if (missing) err(s, tag, `shot at ${c.at}: "${missing}" is not in the cast. Did you mean "${nearest(missing, names)}"?`);
+      else if (c.place !== undefined && !["left", "centre", "right"].includes(String(c.place)))
+        err(s, tag, `shot at ${c.at}: "place" must be left, centre or right.`);
+      else
+        shots.push({
+          at: c.at,
+          size: c.size as Shot["size"],
+          on: on.length ? on : names,
+          place: (c.place as Shot["place"]) ?? "centre",
+          push: isNum(c.push) ? c.push : 0,
+        });
+    }
     const bd = isObj(v.backdrop) ? v.backdrop : {};
     scenes.push({
       id: idOf(s.file),
       duration: v.duration,
-      backdrop: { hue: isNum(bd.hue) ? bd.hue : 230, hills: isNum(bd.hills) ? Math.max(0, Math.min(6, Math.round(bd.hills))) : 3, seed: isNum(bd.seed) ? bd.seed : 1 },
+      rig,
+      backdrop: {
+        kind: bd.kind === "room" ? "room" : "hills",
+        hue: isNum(bd.hue) ? bd.hue : 230,
+        hills: isNum(bd.hills) ? Math.max(0, Math.min(6, Math.round(bd.hills))) : 3,
+        seed: isNum(bd.seed) ? bd.seed : 1,
+      },
+      shots: shots.sort((a, b) => a.at - b.at),
       cast,
       beats: beats.sort((a, b) => a.at - b.at),
       camera: camera.sort((a, b) => a.at - b.at),

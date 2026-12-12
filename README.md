@@ -19,7 +19,7 @@ npm run dev        # opens the grid at http://localhost:5199 with hot reload
 | `npx toon check` | Validate everything in `data/`. Errors name the file, the line, and the closest valid name. |
 | `npx toon build` | Write the whole grid as one page to `dist/toon-bench.html`. |
 | `npx toon new character <name> [seed]` | Pin a character as a file. |
-| `npx toon new action <name>` | Start a new action file. A new file is a new column. |
+| `npx toon new action <rig>/<name>` | Start a new action file for the `blob` or `human` rig. A new file is a new column. |
 
 ## Data
 
@@ -29,7 +29,7 @@ named curves, motion is keyframes or named waves.
 ### Actions: motion
 
 ```yaml
-# data/actions/move.yaml           one file per action; the file name is its id
+# data/actions/blob/move.yaml      one file per action; the folder is its rig, the file name its id
 duration: 0.9
 ease: inOut                        # for keyframed tracks: linear | inOut | outBack
 tracks:
@@ -53,8 +53,17 @@ Whole-number `cycles` loop cleanly.
 | `hop` | Up for half a cycle, grounded for the other half |
 | `spring` | Damped oscillation: `e^(-decay·t) · sin`. Struck once per loop, then settles |
 
-Parts: `root`, `body`, `head`, `eyes`, `handL`, `handR`, `footL`, `footR`.
-Properties: `x`, `y` (multiples of the part's own size), `rot` (degrees), `sx`, `sy`, `o`, `swap`.
+There are two rigs (body plans). An action belongs to the rig whose folder it is in, and a skin
+names its rig, so picking a skin shows the actions written for that rig.
+
+| Rig | Parts |
+|---|---|
+| `blob` | `root`, `body`, `head`, `eyes`, `handL`, `handR`, `footL`, `footR` |
+| `human` | `root`, `legL/R`, `footL/R`, `torso`, `neck`, `shirt`, `tie`, `armL/R`, `foreL/R`, `handL/R`, `head`, `hair`, `brows`, `eyes`, `nose`, `mouth` |
+
+Properties: `x`, `y` (multiples of the part's own size), `rot` (degrees), `sx`, `sy`, `o`, `swap`,
+and `turn` (-1 to 1 on a head: the face features slide across to suggest a three-quarter view).
+Human limbs pivot at their top joint, and left and right are the viewer's.
 
 ### Skins: artwork
 
@@ -75,12 +84,28 @@ scene: { shadow: soft }
 ```
 
 Any setting can be a number or `[low, high, trait]`, so a character's traits bend the formula.
-Each shape is fitted to its part's box. Optional per shape: `rotate`, `scale`, `anchor`, `swaps`.
+Each shape is fitted to its part's box. Optional per shape: `rotate`, `scale`, `anchor`, `swaps`,
+and `color`, `fill`, `stroke` to override the skin's style for that part.
+
+A skin sets `rig: human` to dress the human rig (the default is `blob`), and can name its own
+colours, each channel optionally following a trait:
+
+```yaml
+rig: human
+colors:
+  suit: { h: [218, 28, energy], s: 16, l: [20, 36, weight] }
+  skin: { h: 24, s: [34, 46, warmth], l: [44, 76, warmth] }
+parts:
+  torso: { shape: tapered, n: 5, taper: [0.14, 0.26, weight], color: suit }
+  shirt: { shape: polygon, sides: 3, rotate: -90, color: "#f1f1ee" }
+style: { fill: true, stroke: 0.028, line: "#111216" }     # line may be a literal colour
+```
 If a skin has no variant for a swap an action asks for, the base shape is used.
 
 | Shape | Formula | Settings |
 |---|---|---|
 | `superellipse` | `|x|^n + |y|^n = 1` | `n` (2 ellipse, more is boxier, 1 diamond, less is a star) |
+| `tapered` | superellipse whose width changes with height | `n`, `taper` (more than 0 is wider at the top; high `n` is a trapezoid) |
 | `superformula` | `r = (|cos(mθ/4)|^n2 + |sin(mθ/4)|^n3)^(-1/n1)` | `m` lobes, `n1`, `n2`, `n3` |
 | `harmonic` | `r = 1 + Σ (amp/j)·cos(j·k·θ + j·twist)` | `k`, `amp`, `terms`, `twist` |
 | `rose` | `r = cos(kθ)` | `k` |
@@ -89,8 +114,9 @@ If a skin has no variant for a swap an action asks for, the base shape is used.
 | `lissajous` | `x = sin(a·t + δπ), y = sin(b·t)` | `a`, `b`, `delta` |
 | `polygon` | regular polygon | `sides` |
 
-The five skins: `soft` (superellipses, smooth), `cutout` (polygons, on twos), `gielis`
-(superformula, on threes), `cycloid` (rolling-circle line art, on ones), `harmonic` (Fourier blobs).
+Blob skins: `soft` (superellipses, smooth), `cutout` (polygons, on twos), `gielis` (superformula,
+on threes), `cycloid` (rolling-circle line art, on ones), `harmonic` (Fourier blobs).
+Human skins: `agent` (suits, flat colour, heavy ink outline, on twos), `noir` (the same in greys).
 
 ### Scenes
 
@@ -113,6 +139,40 @@ camera:                                       # eased between keys; y is negativ
 A beat plays an action on one cast member from `at`, for `for` seconds or until that member's
 next beat. Outside a beat a character idles. `to` moves them across the stage, facing the way
 they walk; `face` overrides that; `say` shows a speech bubble for the length of the beat.
+
+#### Shots and cuts
+
+Instead of easing the camera between keys, a scene can list shots. Each shot is a framing that
+holds until the next one, and the change between them is a hard cut. A shot is resolved against
+where its subjects are standing, so it follows them.
+
+```yaml
+rig: human
+backdrop: { kind: room, hue: 205 }            # an office interior; "hills" is the default
+cast:
+  vale:  { seed: 4127, x: -4.4, look: 0.5 }   # look: head turn; 0 faces the viewer
+  quinn: { seed: 2718, x: 1.0, face: left, look: 0.5 }
+beats:
+  - { at: 17.6, who: vale, do: idle, look: 0 }                 # turn to camera from here on
+shots:
+  - { at: 0.0,  size: wide }
+  - { at: 2.6,  size: medium, on: vale, place: left }
+  - { at: 8.0,  size: close,  on: vale, place: left, push: 0.08 }
+  - { at: 12.4, size: two,    on: [vale, quinn] }
+```
+
+| Size | Frames |
+|---|---|
+| `wide` | Everyone, head to toe, with room around them |
+| `full` | The subject head to toe |
+| `two` | Two subjects from about the waist up |
+| `medium` | One subject from about the waist up |
+| `close` | Head and shoulders |
+| `extreme` | The face |
+
+`place` puts the subject on the left or right third of the frame (default `centre`). `push` is a
+slow push-in over the shot: `0.1` ends 10% tighter. In tight shots speech appears as a caption
+along the bottom instead of a bubble.
 
 Open the scene view with the screen icon in the toolbar. Scrub with the slider or by dragging on a
 timeline lane. In `npm run dev`, the record button plays the scene once and saves it to
@@ -159,3 +219,4 @@ The page writes back to the same files: clicking a seed pins it as `data/charact
 3. Files: characters, actions, and skins as files, hot reload, CLI (done)
 4. Artwork skins: formula-based parts, wave cadences, anchors, swap sets (done; imported SVG or PNG parts still to come)
 5. Scene: several characters, background, camera, timeline, export (done)
+6. Human rig, head turns, shot-based camera with cuts, an office scene (done)

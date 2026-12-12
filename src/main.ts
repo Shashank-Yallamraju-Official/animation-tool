@@ -3,7 +3,7 @@ import type { Action } from "./actions";
 import { randomSeed, traitsOf, type Character } from "./character";
 import type { ToonData } from "./data";
 import { phaseOf, rateOf, render } from "./render";
-import { PART_IDS, TRAIT_KEYS, type Traits } from "./rig";
+import { TRAIT_KEYS, partIds, type Traits } from "./rig";
 import { createSceneView } from "./sceneview";
 import { makeSkin, type Skin, type Theme } from "./skins";
 
@@ -60,9 +60,9 @@ const mkRow = (character: Character, name?: string): Row => ({ character, traits
 
 function applyData(next: ToonData) {
   data = next;
-  actions = next.actions;
   skins = next.skins.map(makeSkin);
-  skin = skins.find((s) => s.id === skin?.id) ?? skins.find((s) => s.id === savedSkin()) ?? skins[0];
+  skin = skins.find((s) => s.id === skin?.id) ?? skins.find((s) => s.id === savedSkin()) ?? skins.find((s) => s.id === "soft") ?? skins[0];
+  actions = next.actions.filter((a) => a.rig === skin.rig); // a skin shows the actions written for its rig
 
   const now = performance.now();
   const fresh = (r: Row) => now - r.edited < 800; // a local edit the file has not caught up with yet
@@ -88,17 +88,37 @@ function applyData(next: ToonData) {
   while (pinned.length + free.length < total) free.push(mkRow({ seed: randomSeed() }));
   rows = [...pinned, ...free.slice(0, total - pinned.length)];
 
+  rebuild();
+  sceneView?.apply();
+}
+
+/** Rebuild everything that depends on which actions are showing. */
+function rebuild() {
   if (selected) {
     const action = actions.find((a) => a.id === selected!.action.id);
     selected = action && rows.includes(selected.row) ? { row: selected.row, action } : null;
   }
-  $("errors").hidden = !next.errors.length;
-  $("errors").textContent = next.errors.join("\n");
+  $("errors").hidden = !data.errors.length;
+  $("errors").textContent = data.errors.join("\n");
   buildSkins();
   buildGrid();
   buildCoverage();
   select(selected);
-  sceneView?.apply();
+}
+
+function setSkin(id: string) {
+  const next = skins.find((x) => x.id === id);
+  if (!next || next === skin) return;
+  const rigChanged = next.rig !== skin.rig;
+  skin = next;
+  try {
+    localStorage.setItem("toon.skin", skin.id);
+  } catch {}
+  if (rigChanged) {
+    actions = data.actions.filter((a) => a.rig === skin.rig);
+    rebuild();
+  } else buildSkins();
+  draw();
 }
 
 const savedSkin = () => {
@@ -330,7 +350,7 @@ function buildCoverage() {
     head.appendChild(th);
   }
   table.appendChild(head);
-  for (const part of PART_IDS) {
+  for (const part of partIds(skin.rig)) {
     const tr = document.createElement("tr");
     const th = document.createElement("th");
     th.scope = "row";
@@ -384,6 +404,7 @@ function setMode(next: "bench" | "scene") {
     localStorage.setItem("toon.mode", mode);
   } catch {}
   if (mode === "bench") resize();
+  else sceneView?.apply();
   draw();
 }
 
@@ -401,14 +422,7 @@ function start() {
   new ResizeObserver(resize).observe($("grid"));
   new ResizeObserver(resize).observe($("solo-canvas"));
 
-  $("skins").addEventListener("change", () => {
-    skin = skins.find((x) => x.id === $<HTMLSelectElement>("skins").value) ?? skin;
-    try {
-      localStorage.setItem("toon.skin", skin.id);
-    } catch {}
-    buildSkins();
-    draw();
-  });
+  $("skins").addEventListener("change", () => setSkin($<HTMLSelectElement>("skins").value));
   $("reroll").addEventListener("click", reroll);
   $("play").addEventListener("click", () => setPlaying(!playing));
   $("speed").addEventListener("click", () => {
@@ -417,6 +431,11 @@ function start() {
   sceneView = createSceneView({
     data: () => data,
     skin: () => skin,
+    // A scene is written for one rig; if the current skin is for another, switch to one that fits.
+    useRig: (rig) => {
+      if (skin.rig !== rig) setSkin(skins.find((s) => s.rig === rig)?.id ?? skin.id);
+    },
+    inScene: () => mode === "scene",
     theme: () => theme,
     playFromStart: () => {
       setSpeed(1);

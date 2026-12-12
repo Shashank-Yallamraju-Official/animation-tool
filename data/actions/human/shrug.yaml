@@ -1,0 +1,14 @@
+# A shrug: palms out, head tilts and sinks a little.
+duration: 1.4
+ease: inOut
+tracks:
+  armL.rot: [0, 16, 16, 0]
+  armR.rot: [0, -16, -16, 0]
+  foreL.rot: [0, 55, 55, 0]
+  foreR.rot: [0, -55, -55, 0]
+  handL.rot: [0, 40, 40, 0]
+  handR.rot: [0, -40, -40, 0]
+  torso.sy: [1, 1.02, 1.02, 1]
+  head.rot: [0, 6, 6, 0]
+  head.y: [0, 0.04, 0.04, 0]
+  brows.y: [0, -1, -1, 0]

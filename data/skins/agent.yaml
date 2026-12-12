@@ -1,0 +1,40 @@
+# People in suits: flat colour, heavy ink outline, realistic proportions, limited animation.
+# Every part is still a formula; mostly tapered superellipses (trapezoids with soft corners).
+rig: human
+colors:                                   # each channel can follow a trait: [low, high, trait]
+  suit:  { h: [218, 28, energy], s: 16, l: [20, 36, weight] }
+  skin:  { h: 24, s: [34, 46, warmth], l: [44, 76, warmth] }
+  shade: { h: 20, s: [36, 46, warmth], l: [34, 64, warmth] }
+  hair:  { h: [16, 44, head], s: [30, 62, head], l: [10, 60, energy] }
+  tie:   { h: [352, 205, height], s: 58, l: 38 }
+parts:
+  leg:   { shape: tapered, n: 7, taper: 0.16, color: suit }
+  foot:  { shape: superellipse, n: 2.6, color: "#17181c" }
+  torso: { shape: tapered, n: 5, taper: [0.14, 0.26, weight], color: suit }
+  neck:  { shape: superellipse, n: 8, color: shade }
+  shirt: { shape: polygon, sides: 3, rotate: -90, color: "#f1f1ee" }
+  tie:   { shape: tapered, n: 3, taper: -0.45, color: tie }
+  arm:   { shape: tapered, n: 5, taper: 0.1, color: suit }
+  fore:  { shape: tapered, n: 5, taper: 0.14, color: suit }
+  hand:  { shape: superellipse, n: 2.6, color: skin }
+  head:  { shape: tapered, n: 2.7, taper: 0.17, color: skin }
+  hair:  { shape: tapered, n: 2.6, taper: -0.12, color: hair }
+  brows: { shape: superellipse, n: 4, color: hair }
+  eyes:
+    shape: superellipse
+    n: 2.4
+    color: "#15161a"
+    swaps:
+      wide: { shape: superellipse, n: 2.4, scale: 1.45 }
+      shut: { shape: superellipse, n: 2.4, scale: [1.2, 0.22] }
+  nose:  { shape: tapered, n: 2, taper: -0.55, color: shade, stroke: 0 }
+  mouth:
+    shape: superellipse
+    n: 3
+    color: "#6b2e2e"
+    stroke: 0
+    swaps:
+      open: { shape: superellipse, n: 2.3, scale: [0.75, 3.4], color: "#3b1518" }
+style: { fill: true, stroke: 0.028, line: "#111216" }
+motion: { ease: inOut, exaggeration: 0.9, fps: 12 }       # limited animation, on twos
+scene: { shadow: soft }

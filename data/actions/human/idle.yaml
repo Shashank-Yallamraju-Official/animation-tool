@@ -1,0 +1,8 @@
+# Standing still: a breath, a slight sway, a blink.
+duration: 3.2
+tracks:
+  torso.sy: { fn: bounce, amp: 0.012 }
+  head.rot: { fn: sine, amp: 0.8 }
+  armL.rot: { fn: sine, amp: 1.2 }
+  armR.rot: { fn: sine, amp: 1.2, phase: 0.5 }
+  eyes.swap: [[0, open], [0.88, shut], [0.93, open]]

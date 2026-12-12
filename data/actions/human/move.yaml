@@ -1,0 +1,11 @@
+# A walk: legs and arms swing as opposed sine waves, half a cycle apart.
+duration: 1.0
+tracks:
+  root.y: { fn: bounce, amp: -0.012, cycles: 2 }
+  torso.rot: { fn: sine, amp: 1, bias: 2 }
+  legL.rot: { fn: sine, amp: 13 }
+  legR.rot: { fn: sine, amp: 13, phase: 0.5 }
+  armL.rot: { fn: sine, amp: 16, phase: 0.5 }
+  armR.rot: { fn: sine, amp: 16 }
+  foreL.rot: { fn: sine, amp: 8, phase: 0.5, bias: -10 }
+  foreR.rot: { fn: sine, amp: 8, bias: -10 }

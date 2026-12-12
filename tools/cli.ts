@@ -59,13 +59,14 @@ async function main() {
     const [kind, name, seed] = args;
     if (kind === "character" && name) {
       console.log("wrote " + writeCharacter({ name, seed: seed ? Number(seed) : 1000 + Math.floor(Math.random() * 9000) }));
-    } else if (kind === "action" && /^[\w-]+$/.test(name ?? "")) {
+    } else if (kind === "action" && /^[\w-]+\/[\w-]+$/.test(name ?? "")) {
       const path = join(DATA_DIR, "actions", `${name}.yaml`);
       if (existsSync(path)) throw new Error(`data/actions/${name}.yaml already exists`);
-      writeFileSync(path, `duration: 1\ntracks:\n  body.sy: [1, 1.1, 1]\n`);
+      mkdirSync(join(path, ".."), { recursive: true });
+      writeFileSync(path, `duration: 1\ntracks:\n  head.rot: { fn: sine, amp: 4 }\n`);
       console.log(`wrote data/actions/${name}.yaml`);
     } else {
-      console.error("usage: toon new character <name> [seed]\n       toon new action <name>");
+      console.error("usage: toon new character <name> [seed]\n       toon new action <rig>/<name>");
       process.exit(1);
     }
   } else {
@@ -75,7 +76,7 @@ async function main() {
         "toon check                      validate everything in data/",
         "toon build                      write the single-page grid to dist/",
         "toon new character <name> [seed]",
-        "toon new action <name>",
+        "toon new action <rig>/<name>",
       ].join("\n"),
     );
     if (cmd !== "help") process.exit(1);
