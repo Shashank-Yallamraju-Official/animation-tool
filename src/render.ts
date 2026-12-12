@@ -29,13 +29,20 @@ function sample(track: Track, t: number, ease: (t: number) => number): number {
 
 export type Pose = Record<string, { x: number; y: number; rot: number; sx: number; sy: number; o: number; size: Size }>;
 
-// State over time: pose = f(rig, traits, action, time, skin motion profile).
+/** Playback rate: every character performs at its own speed. */
+export const rateOf = (t: Traits) => 0.8 + t.energy * 0.45;
+
+/** Where in the clip (0..1) a character is at a given clock time. */
+export function phaseOf(traits: Traits, action: Action, seconds: number): number {
+  return ((seconds * rateOf(traits)) % action.duration) / action.duration;
+}
+
+// State over time: pose = f(rig, traits, action, phase, skin motion profile).
 // Pure. Positions are in character units, in root space.
-export function pose(traits: Traits, action: Action, seconds: number, skin: Skin): Pose {
-  const rate = 0.8 + traits.energy * 0.45;
-  let s = seconds * rate;
-  if (skin.motion.fps) s = Math.floor(s * skin.motion.fps) / skin.motion.fps; // stepped playback
-  const t = (s % action.duration) / action.duration;
+export function pose(traits: Traits, action: Action, phase: number, skin: Skin): Pose {
+  let s = (((phase % 1) + 1) % 1) * action.duration;
+  if (skin.motion.fps) s = Math.floor(s * skin.motion.fps + 1e-6) / skin.motion.fps; // stepped playback
+  const t = s / action.duration;
   const ease = EASE[action.ease ?? skin.motion.ease];
   const ex = skin.motion.exaggeration;
 
@@ -70,23 +77,42 @@ export function pose(traits: Traits, action: Action, seconds: number, skin: Skin
   return out;
 }
 
-// Rendering: one pose in, one picture out.
+// Rendering: one pose in, one picture out. `ghosts` are extra poses at the
+// given offsets (in seconds of clip time), drawn faintly: onion skinning.
 export function render(
   ctx: CanvasRenderingContext2D,
   cell: number,
   traits: Traits,
   action: Action,
-  seconds: number,
+  phase: number,
   skin: Skin,
   theme: Theme,
+  ghosts: number[] = [],
 ) {
-  const p = pose(traits, action, seconds, skin);
-  const px = cell * 0.4;
+  // Fit: tall characters scale down so a jump never leaves the cell.
+  const rootH = RIG[0].size(traits).h;
+  const px = Math.min(cell * 0.4, (cell * 0.76) / (rootH * 1.25));
   const gx = cell / 2;
   const gy = cell * 0.86;
   const colors = skin.palette(traits);
 
+  const drawPose = (p: Pose, alpha: number) => {
+    for (const part of RIG) {
+      const draw = drawFnFor(skin, part.id);
+      if (!draw) continue;
+      const s = p[part.id];
+      ctx.save();
+      ctx.translate(gx + s.x * px, gy + s.y * px);
+      ctx.rotate((s.rot * Math.PI) / 180);
+      ctx.scale(s.sx, s.sy);
+      ctx.globalAlpha = s.o * alpha;
+      draw({ ctx, w: s.size.w * px, h: s.size.h * px, px, colors, theme });
+      ctx.restore();
+    }
+  };
+
   ctx.clearRect(0, 0, cell, cell);
+  const p = pose(traits, action, phase, skin);
 
   // Ground shadow shrinks as the character leaves the ground.
   const lift = Math.max(0, -p.root.y);
@@ -97,16 +123,6 @@ export function render(
   else ctx.rect(gx + p.root.x * px - sw, gy - px * 0.02, sw * 2, px * 0.05);
   ctx.fill();
 
-  for (const part of RIG) {
-    const draw = drawFnFor(skin, part.id);
-    if (!draw) continue;
-    const s = p[part.id];
-    ctx.save();
-    ctx.translate(gx + s.x * px, gy + s.y * px);
-    ctx.rotate((s.rot * Math.PI) / 180);
-    ctx.scale(s.sx, s.sy);
-    ctx.globalAlpha = s.o;
-    draw({ ctx, w: s.size.w * px, h: s.size.h * px, px, colors, theme });
-    ctx.restore();
-  }
+  ghosts.forEach((off, i) => drawPose(pose(traits, action, phase + off / action.duration, skin), 0.26 - i * 0.09));
+  drawPose(p, 1);
 }

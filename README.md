@@ -34,7 +34,7 @@ open dist/toon-bench.html
 ## Phases
 
 1. Core: rig, generator, four actions, two skins, grid viewer (done)
-2. Tuning loop: solo view, scrubber, slow motion, onion skinning, lock and reroll, sliders, coverage matrix
+2. Tuning loop: solo view, scrubber, slow motion, onion skinning, lock and reroll, sliders, coverage matrix (done)
 3. Files: characters, actions, and skins as files, hot reload, CLI
 4. Artwork skins: imported SVG or PNG parts, anchors, swap sets
 5. Scene: several characters, background, camera, timeline, export
