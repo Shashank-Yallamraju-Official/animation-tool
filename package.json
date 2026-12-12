@@ -3,15 +3,25 @@
   "version": "1.0.0",
   "description": "Generate rigged 2D characters and preview them across actions and skins.",
   "scripts": {
-    "build": "tsc && node build.mjs",
+    "dev": "node bin/toon.mjs dev --open",
+    "check": "node bin/toon.mjs check",
+    "build": "tsc && node bin/toon.mjs build",
     "typecheck": "tsc"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "devDependencies": {
+    "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
-    "typescript": "^7.0.2"
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "yaml": "^2.9.1"
   },
-  "private": true
+  "private": true,
+  "type": "module",
+  "bin": {
+    "toon": "bin/toon.mjs"
+  }
 }

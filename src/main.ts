@@ -1,30 +1,47 @@
-import { ACTIONS, validateActions } from "./actions";
+import initial from "virtual:toon-data";
+import type { Action } from "./actions";
 import { randomSeed, traitsOf, type Character } from "./character";
+import type { ToonData } from "./data";
 import { phaseOf, rateOf, render } from "./render";
 import { PART_IDS, TRAIT_KEYS, type Traits } from "./rig";
-import { SKINS, validateSkins, type Theme } from "./skins";
+import { makeSkin, type Skin, type Theme } from "./skins";
 
-const ROWS = 8;
+const MIN_ROWS = 8;
+const STARTERS = [4127, 2718, 9053, 6602, 1389, 7741, 3310, 8264];
 const SPEEDS = [1, 0.5, 0.25];
 const SPEED_LABEL: Record<number, string> = { 1: "1×", 0.5: "½×", 0.25: "¼×" };
 const ONION = [-1 / 12, -2 / 12]; // the two previous frames at 12 fps
+const ICONS: Record<string, string> = {
+  idle: "M2 8c2-3 4-3 6 0s4 3 6 0",
+  speak: "M3 3.5h10v7H7.5L4.5 13v-2.5H3z",
+  move: "M2.5 8h11M9.5 4l4 4-4 4",
+  react: "M8 2.5v7M8 12.6v.4",
+  soft: "M8 3a5 5 0 1 0 0 10a5 5 0 1 0 0-10",
+  cutout: "M3 12 5 3l8 2-1 8z",
+};
+const icon = (id: string) =>
+  ICONS[id] ? `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${ICONS[id]}"/></svg>` : `<span class="txt">${id}</span>`;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-type Cell = { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; row: number; col: number; size: number };
+// A row is a character on the sheet. `name` set = pinned: it has a file in
+// data/characters (dev) or is simply locked (static page).
+type Row = { character: Character; traits: Traits; name?: string; edited: number; saver?: number };
+type Cell = { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; row: Row; action: Action; size: number };
 
-let characters: Character[] = [4127, 2718, 9053, 6602, 1389, 7741, 3310, 8264].map((seed) => ({ seed }));
-let traits: Traits[] = [];
-const locked: boolean[] = Array(ROWS).fill(false);
-let skin = SKINS[0];
+let data: ToonData = initial;
+let actions: Action[] = [];
+let skins: Skin[] = [];
+let skin: Skin;
+let rows: Row[] = [];
 let playing = true;
 let speed = 1;
 let onion = false;
-let selected: { row: number; col: number } | null = null;
+let selected: { row: Row; action: Action } | null = null;
 let clock = 0;
 let last = performance.now();
 let theme: Theme = { paper: "#fff", shadow: "#0003", ink: "#000" };
-const cells: Cell[] = [];
-let solo: Cell;
+let cells: Cell[] = [];
+let solo: Cell | null = null;
 
 function readTheme() {
   const cs = getComputedStyle(document.documentElement);
@@ -35,47 +52,139 @@ function readTheme() {
   };
 }
 
-// ---- characters --------------------------------------------------------------
+// ---- data: files in, rows out ---------------------------------------------------
 
-function refreshRow(i: number) {
-  traits[i] = traitsOf(characters[i]);
-  const el = $(`seed-${i}`);
-  const c = characters[i];
-  const edited = c.overrides && Object.keys(c.overrides).length > 0;
-  el.textContent = String(c.seed) + (edited ? "*" : "");
-  el.setAttribute("aria-pressed", String(locked[i]));
-  el.title =
-    `seed ${c.seed}${edited ? " (edited)" : ""}\n` +
-    TRAIT_KEYS.map((k) => `${k} ${traits[i][k].toFixed(2)}`).join("\n") +
-    `\n${locked[i] ? "Locked: reroll keeps this one" : "Click to lock"}`;
+const mkRow = (character: Character, name?: string): Row => ({ character, traits: traitsOf(character), name, edited: 0 });
+
+function applyData(next: ToonData) {
+  data = next;
+  actions = next.actions;
+  skins = next.skins.map(makeSkin);
+  skin = skins.find((s) => s.id === skin?.id) ?? skins.find((s) => s.id === savedSkin()) ?? skins[0];
+
+  const now = performance.now();
+  const fresh = (r: Row) => now - r.edited < 800; // a local edit the file has not caught up with yet
+  const names = new Set(next.characters.map((c) => c.name));
+  const pinned = next.characters.map((pc) => {
+    const old = rows.find((r) => r.name === pc.name);
+    if (!old) return mkRow({ seed: pc.seed, overrides: pc.overrides }, pc.name);
+    if (!fresh(old)) {
+      old.character = { seed: pc.seed, overrides: pc.overrides };
+      old.traits = traitsOf(old.character);
+    }
+    return old;
+  });
+  for (const r of rows) if (r.name && !names.has(r.name) && fresh(r)) pinned.push(r);
+  const taken = new Set(pinned.map((r) => r.character.seed));
+  const free = rows.filter((r) => !pinned.includes(r) && !taken.has(r.character.seed));
+  free.forEach((r) => (r.name = undefined));
+  const total = Math.max(MIN_ROWS, pinned.length);
+  for (const seed of STARTERS) {
+    if (pinned.length + free.length >= total) break;
+    if (!taken.has(seed) && !free.some((r) => r.character.seed === seed)) free.push(mkRow({ seed }));
+  }
+  while (pinned.length + free.length < total) free.push(mkRow({ seed: randomSeed() }));
+  rows = [...pinned, ...free.slice(0, total - pinned.length)];
+
+  if (selected) {
+    const action = actions.find((a) => a.id === selected!.action.id);
+    selected = action && rows.includes(selected.row) ? { row: selected.row, action } : null;
+  }
+  $("errors").hidden = !next.errors.length;
+  $("errors").textContent = next.errors.join("\n");
+  buildSkins();
+  buildGrid();
+  buildCoverage();
+  select(selected);
+}
+
+const savedSkin = () => {
+  try {
+    return localStorage.getItem("toon.skin");
+  } catch {
+    return null;
+  }
+};
+
+// Write-back: in dev, a pinned character is a file, and the page edits that file.
+function save(row: Row) {
+  row.edited = performance.now();
+  if (!data.dev || !row.name) return;
+  clearTimeout(row.saver);
+  row.saver = window.setTimeout(() => {
+    fetch("/__toon/character", {
+      method: "POST",
+      body: JSON.stringify({ name: row.name, seed: row.character.seed, overrides: row.character.overrides }),
+    }).catch(() => {});
+  }, 200);
+}
+
+function togglePin(row: Row) {
+  row.edited = performance.now();
+  if (row.name) {
+    if (data.dev) fetch("/__toon/character", { method: "DELETE", body: JSON.stringify({ name: row.name }) }).catch(() => {});
+    row.name = undefined;
+  } else {
+    row.name = String(row.character.seed);
+    save(row);
+  }
+  refreshLabel(row);
 }
 
 function reroll() {
-  characters = characters.map((c, i) => (locked[i] ? c : { seed: randomSeed() }));
-  for (let i = 0; i < ROWS; i++) refreshRow(i);
+  for (const r of rows) {
+    if (r.name) continue;
+    r.character = { seed: randomSeed() };
+    r.traits = traitsOf(r.character);
+    refreshLabel(r);
+  }
   syncSolo();
   draw();
 }
 
-// ---- grid ----------------------------------------------------------------------
+// ---- grid --------------------------------------------------------------------------
 
-function build() {
+function refreshLabel(row: Row) {
+  const el = document.getElementById(`seed-${rows.indexOf(row)}`);
+  if (!el) return;
+  const c = row.character;
+  const edited = c.overrides && Object.keys(c.overrides).length > 0;
+  const custom = row.name && row.name !== String(c.seed);
+  el.textContent = (custom ? row.name! : String(c.seed)) + (edited ? "*" : "");
+  el.setAttribute("aria-pressed", String(!!row.name));
+  const where = data.dev ? `data/characters/${row.name}.yaml` : "Locked: reroll keeps this one";
+  el.title =
+    `seed ${c.seed}${edited ? " (edited)" : ""}\n` +
+    TRAIT_KEYS.map((k) => `${k} ${row.traits[k].toFixed(2)}`).join("\n") +
+    `\n${row.name ? where : data.dev ? "Click to pin as a file" : "Click to lock"}`;
+}
+
+function buildGrid() {
   const grid = $("grid");
-  for (let r = 0; r < ROWS; r++) {
+  grid.replaceChildren();
+  grid.style.gridTemplateColumns = `44px repeat(${actions.length}, minmax(0, 1fr))`;
+  cells = [];
+  grid.appendChild(document.createElement("div"));
+  for (const a of actions) {
+    const h = document.createElement("div");
+    h.className = "head";
+    h.title = `${a.id}  ·  ${a.duration}s`;
+    h.innerHTML = icon(a.id);
+    grid.appendChild(h);
+  }
+  rows.forEach((row, r) => {
     const label = document.createElement("button");
     label.className = "seed";
     label.id = `seed-${r}`;
-    label.addEventListener("click", () => {
-      locked[r] = !locked[r];
-      refreshRow(r);
-    });
+    label.addEventListener("click", () => togglePin(row));
     grid.appendChild(label);
-    ACTIONS.forEach((a, c) => {
+    refreshLabel(row);
+    for (const action of actions) {
       const canvas = document.createElement("canvas");
       canvas.tabIndex = 0;
       canvas.setAttribute("role", "button");
-      canvas.setAttribute("aria-label", `Character ${r + 1}, ${a.id}. Open in solo view`);
-      const pick = () => select(selected?.row === r && selected.col === c ? null : { row: r, col: c });
+      canvas.setAttribute("aria-label", `Character ${row.character.seed}, ${action.id}. Open in solo view`);
+      const pick = () => select(selected?.row === row && selected.action === action ? null : { row, action });
       canvas.addEventListener("click", pick);
       canvas.addEventListener("keydown", (e) => {
         if (e.key === "Enter" || e.key === " ") {
@@ -84,14 +193,10 @@ function build() {
         }
       });
       grid.appendChild(canvas);
-      cells.push({ canvas, ctx: canvas.getContext("2d")!, row: r, col: c, size: 0 });
-    });
-  }
-  const sc = $<HTMLCanvasElement>("solo-canvas");
-  solo = { canvas: sc, ctx: sc.getContext("2d")!, row: 0, col: 0, size: 0 };
-  const ro = new ResizeObserver(resize);
-  ro.observe(grid);
-  ro.observe(sc);
+      cells.push({ canvas, ctx: canvas.getContext("2d")!, row, action, size: 0 });
+    }
+  });
+  resize();
 }
 
 function fit(cell: Cell) {
@@ -105,19 +210,18 @@ function fit(cell: Cell) {
 
 function resize() {
   cells.forEach(fit);
-  fit(solo);
+  if (solo) fit(solo);
   draw();
 }
 
 function draw() {
-  for (const cell of cells)
-    if (cell.size)
-      render(cell.ctx, cell.size, traits[cell.row], ACTIONS[cell.col], phaseOf(traits[cell.row], ACTIONS[cell.col], clock), skin, theme);
-  if (selected && solo.size) {
-    const t = traits[selected.row];
-    const a = ACTIONS[selected.col];
-    const phase = phaseOf(t, a, clock);
-    render(solo.ctx, solo.size, t, a, phase, skin, theme, onion ? ONION : []);
+  if (!skin) return;
+  for (const c of cells)
+    if (c.size) render(c.ctx, c.size, c.row.traits, c.action, phaseOf(c.row.traits, c.action, clock), skin, theme);
+  if (selected && solo?.size) {
+    const { row, action } = selected;
+    const phase = phaseOf(row.traits, action, clock);
+    render(solo.ctx, solo.size, row.traits, action, phase, skin, theme, onion ? ONION : []);
     if (playing) $<HTMLInputElement>("scrub").value = String(Math.round(phase * 1000));
   }
 }
@@ -132,14 +236,14 @@ function tick(now: number) {
   requestAnimationFrame(tick);
 }
 
-// ---- solo view -----------------------------------------------------------------
+// ---- solo view ---------------------------------------------------------------------
 
-function select(next: { row: number; col: number } | null) {
+function select(next: { row: Row; action: Action } | null) {
   selected = next;
-  cells.forEach((c) => c.canvas.classList.toggle("on", !!next && c.row === next.row && c.col === next.col));
+  cells.forEach((c) => c.canvas.classList.toggle("on", !!next && c.row === next.row && c.action === next.action));
   $("solo").hidden = !next;
   syncSolo();
-  if (next) {
+  if (next && solo) {
     fit(solo);
     draw();
   }
@@ -147,16 +251,18 @@ function select(next: { row: number; col: number } | null) {
 
 function syncSolo() {
   if (!selected) return;
-  const c = characters[selected.row];
-  $("solo-name").textContent = `${c.seed} · ${ACTIONS[selected.col].id}`;
+  const { row, action } = selected;
+  $("solo-name").textContent = `${row.name ?? row.character.seed} · ${action.id}`;
   for (const k of TRAIT_KEYS) {
     const input = $<HTMLInputElement>(`trait-${k}`);
-    input.value = String(Math.round(traits[selected.row][k] * 100));
-    input.title = `${k} ${traits[selected.row][k].toFixed(2)}`;
+    input.value = String(Math.round(row.traits[k] * 100));
+    input.title = `${k} ${row.traits[k].toFixed(2)}`;
   }
 }
 
 function buildSolo() {
+  const sc = $<HTMLCanvasElement>("solo-canvas");
+  solo = { canvas: sc, ctx: sc.getContext("2d")!, row: rows[0], action: actions[0], size: 0 };
   const box = $("traits");
   for (const k of TRAIT_KEYS) {
     // Derived from the trait registry: a new trait gets a slider for free.
@@ -170,10 +276,12 @@ function buildSolo() {
     input.max = "100";
     input.addEventListener("input", () => {
       if (!selected) return;
-      const c = characters[selected.row];
-      c.overrides = { ...c.overrides, [k]: Number(input.value) / 100 };
-      refreshRow(selected.row);
-      input.title = `${k} ${traits[selected.row][k].toFixed(2)}`;
+      const row = selected.row;
+      row.character.overrides = { ...row.character.overrides, [k]: Number(input.value) / 100 };
+      row.traits = traitsOf(row.character);
+      input.title = `${k} ${row.traits[k].toFixed(2)}`;
+      save(row);
+      refreshLabel(row);
       draw();
     });
     box.append(label, input);
@@ -181,8 +289,8 @@ function buildSolo() {
   $("scrub").addEventListener("input", () => {
     if (!selected) return;
     setPlaying(false);
-    const a = ACTIONS[selected.col];
-    clock = ((Number($<HTMLInputElement>("scrub").value) / 1000) * a.duration) / rateOf(traits[selected.row]);
+    const { row, action } = selected;
+    clock = ((Number($<HTMLInputElement>("scrub").value) / 1000) * action.duration) / rateOf(row.traits);
     draw();
   });
   $("onion").addEventListener("click", () => {
@@ -192,20 +300,30 @@ function buildSolo() {
   });
   $("reset").addEventListener("click", () => {
     if (!selected) return;
-    delete characters[selected.row].overrides;
-    refreshRow(selected.row);
+    const row = selected.row;
+    row.character = { seed: row.character.seed };
+    row.traits = traitsOf(row.character);
+    save(row);
+    refreshLabel(row);
     syncSolo();
     draw();
   });
   $("close").addEventListener("click", () => select(null));
 }
 
-// ---- coverage matrix: which actions touch which parts --------------------------
+// ---- coverage matrix: which actions touch which parts ------------------------------
 
 function buildCoverage() {
   const table = $("coverage-table");
+  table.replaceChildren();
   const head = document.createElement("tr");
-  head.innerHTML = "<th></th>" + ACTIONS.map((a) => `<th scope="col">${a.id}</th>`).join("");
+  head.appendChild(document.createElement("th"));
+  for (const a of actions) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = a.id;
+    head.appendChild(th);
+  }
   table.appendChild(head);
   for (const part of PART_IDS) {
     const tr = document.createElement("tr");
@@ -213,7 +331,7 @@ function buildCoverage() {
     th.scope = "row";
     th.textContent = part;
     tr.appendChild(th);
-    for (const a of ACTIONS) {
+    for (const a of actions) {
       const props = Object.keys(a.tracks)
         .filter((k) => k.startsWith(part + "."))
         .map((k) => k.split(".")[1]);
@@ -229,17 +347,27 @@ function buildCoverage() {
   }
 }
 
-// ---- toolbar -------------------------------------------------------------------
+// ---- toolbar -----------------------------------------------------------------------
 
-function setSkin(id: string) {
-  skin = SKINS.find((s) => s.id === id) ?? SKINS[0];
-  document.querySelectorAll<HTMLButtonElement>("[data-skin]").forEach((b) => {
-    b.setAttribute("aria-pressed", String(b.dataset.skin === skin.id));
-  });
-  try {
-    localStorage.setItem("toon.skin", skin.id);
-  } catch {}
-  draw();
+function buildSkins() {
+  const seg = $("skins");
+  seg.replaceChildren();
+  for (const s of data.skins) {
+    const b = document.createElement("button");
+    b.innerHTML = icon(s.id);
+    b.setAttribute("aria-label", `${s.id} skin`);
+    b.setAttribute("aria-pressed", String(s.id === skin.id));
+    b.title = `${s.id}  ·  ${s.motion.fps ? `stepped at ${s.motion.fps} fps` : "smooth"}, exaggeration ${s.motion.exaggeration}`;
+    b.addEventListener("click", () => {
+      skin = skins.find((x) => x.id === s.id) ?? skin;
+      try {
+        localStorage.setItem("toon.skin", skin.id);
+      } catch {}
+      buildSkins();
+      draw();
+    });
+    seg.appendChild(b);
+  }
 }
 
 function setPlaying(on: boolean) {
@@ -250,20 +378,12 @@ function setPlaying(on: boolean) {
 }
 
 function start() {
-  const errors = [...validateActions(ACTIONS), ...validateSkins(SKINS, PART_IDS)];
-  if (errors.length) {
-    $("errors").hidden = false;
-    $("errors").textContent = errors.join("\n");
-  }
-  build();
-  buildSolo();
-  buildCoverage();
   readTheme();
-  for (let i = 0; i < ROWS; i++) refreshRow(i);
+  applyData(data);
+  buildSolo();
+  new ResizeObserver(resize).observe($("grid"));
+  new ResizeObserver(resize).observe($("solo-canvas"));
 
-  document.querySelectorAll<HTMLButtonElement>("[data-skin]").forEach((b) => {
-    b.addEventListener("click", () => setSkin(b.dataset.skin!));
-  });
   $("reroll").addEventListener("click", reroll);
   $("play").addEventListener("click", () => setPlaying(!playing));
   $("speed").addEventListener("click", () => {
@@ -276,12 +396,6 @@ function start() {
     $("coverage-toggle").setAttribute("aria-pressed", String(show));
   });
 
-  let saved: string | null = null;
-  try {
-    saved = localStorage.getItem("toon.skin");
-  } catch {}
-  setSkin(saved ?? SKINS[0].id);
-
   const retheme = () => {
     readTheme();
     draw();
@@ -289,8 +403,10 @@ function start() {
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", retheme);
   new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
+  // Hot data: a saved file updates the page in place, without losing the clock.
+  import.meta.hot?.on("toon:data", (next: ToonData) => applyData(next));
+
   setPlaying(!matchMedia("(prefers-reduced-motion: reduce)").matches);
-  resize();
   requestAnimationFrame(tick);
 }
 

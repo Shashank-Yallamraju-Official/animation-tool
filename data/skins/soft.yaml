@@ -1,0 +1,12 @@
+# Round and colourful. Warmth becomes hue.
+draw: soft
+palette:
+  hue: [215, 18]        # cool .. warm
+  saturation: 58
+  lightness: [60, 60]
+motion:
+  ease: inOut
+  exaggeration: 1.2
+  fps: null             # smooth
+scene:
+  shadow: soft

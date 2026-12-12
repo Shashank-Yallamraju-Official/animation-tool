@@ -1,0 +1,12 @@
+# Faceted grey paper. The same warmth trait becomes tone, not hue.
+draw: cutout
+palette:
+  hue: [250, 250]
+  saturation: 7
+  lightness: [34, 70]   # cool .. warm
+motion:
+  ease: linear
+  exaggeration: 0.85
+  fps: 12               # stepped, on twos
+scene:
+  shadow: hard

@@ -1,5 +1,6 @@
 import type { EaseName } from "./actions";
-import type { Size, Traits } from "./rig";
+import type { SkinData } from "./data";
+import type { Traits } from "./rig";
 
 export type Colors = { body: string; head: string; limb: string; eye: string };
 export type Theme = { paper: string; shadow: string; ink: string };
@@ -26,18 +27,7 @@ export type Skin = {
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 // --- soft: round, colourful, smooth, a little bouncy -------------------------
-const soft: Skin = {
-  id: "soft",
-  palette: (t) => {
-    const hue = lerp(215, 18, t.warmth);
-    return {
-      body: `hsl(${hue} 58% 60%)`,
-      head: `hsl(${hue} 64% 72%)`,
-      limb: `hsl(${hue} 52% 46%)`,
-      eye: `hsl(${hue} 40% 16%)`,
-    };
-  },
-  parts: {
+const softParts: Skin["parts"] = {
     body: ({ ctx, w, h, colors }) => {
       ctx.fillStyle = colors.body;
       ctx.beginPath();
@@ -70,9 +60,6 @@ const soft: Skin = {
       ctx.roundRect(-w / 2, -h, w, h, h / 2);
       ctx.fill();
     },
-  },
-  motion: { ease: "inOut", exaggeration: 1.2, fps: null },
-  scene: { shadow: "soft" },
 };
 
 // --- cutout: faceted grey paper, hard shadow, stepped on twos ----------------
@@ -104,19 +91,7 @@ function paper(d: DrawCtx, fill: string, pts: [number, number][]) {
   ctx.fill();
 }
 
-const cutout: Skin = {
-  id: "cutout",
-  // The same trait, read differently: warmth becomes tone, not hue.
-  palette: (t) => {
-    const l = lerp(34, 70, t.warmth);
-    return {
-      body: `hsl(250 7% ${l}%)`,
-      head: `hsl(250 7% ${l + 12}%)`,
-      limb: `hsl(250 8% ${l - 14}%)`,
-      eye: `hsl(250 10% 12%)`,
-    };
-  },
-  parts: {
+const cutoutParts: Skin["parts"] = {
     body: (d) =>
       paper(d, d.colors.body, [
         [-d.w * 0.5, 0],
@@ -154,22 +129,32 @@ const cutout: Skin = {
         [-d.w * 0.3, -d.h],
         [d.w / 2, 0],
       ]),
-  },
-  motion: { ease: "linear", exaggeration: 0.85, fps: 12 },
-  scene: { shadow: "hard" },
 };
 
-export const SKINS: Skin[] = [soft, cutout];
+// Artwork lives in code; everything else about a skin lives in its file.
+export const DRAW_SETS: Record<string, Skin["parts"]> = { soft: softParts, cutout: cutoutParts };
+
+export function makeSkin(d: SkinData): Skin {
+  const { hue, saturation: sat, lightness } = d.palette;
+  return {
+    id: d.id,
+    palette: (t) => {
+      const h = lerp(hue[0], hue[1], t.warmth);
+      const l = lerp(lightness[0], lightness[1], t.warmth);
+      return {
+        body: `hsl(${h} ${sat}% ${l}%)`,
+        head: `hsl(${h} ${sat}% ${l + 12}%)`,
+        limb: `hsl(${h} ${sat}% ${l - 14}%)`,
+        eye: `hsl(${h} ${Math.min(sat, 40)}% 14%)`,
+      };
+    },
+    parts: DRAW_SETS[d.draw] ?? {},
+    motion: d.motion,
+    scene: d.scene,
+  };
+}
 
 // Parts that share artwork (left/right) resolve to one draw function.
 export function drawFnFor(skin: Skin, partId: string) {
   return skin.parts[partId] ?? skin.parts[partId.replace(/[LR]$/, "")];
-}
-
-export function validateSkins(skins: Skin[], partIds: string[]): string[] {
-  const errors: string[] = [];
-  for (const s of skins)
-    for (const id of partIds)
-      if (id !== "root" && !drawFnFor(s, id)) errors.push(`skin "${s.id}" has no artwork for part "${id}".`);
-  return errors;
 }

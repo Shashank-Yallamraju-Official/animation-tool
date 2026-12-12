@@ -1,0 +1,13 @@
+# Values are relative to the part's own size, so this plays on every character.
+duration: 0.9
+ease: inOut
+tracks:
+  root.y: [0, -0.03, 0, -0.03, 0]
+  body.rot: [5, 6, 5, 6, 5]
+  body.sy: [1, 1.03, 1, 1.03, 1]
+  footL.x: [-0.7, 0.7, -0.7]
+  footL.y: [0, -1.1, 0, 0, 0]
+  footR.x: [0.7, -0.7, 0.7]
+  footR.y: [0, 0, 0, -1.1, 0]
+  handL.x: [0.8, -0.8, 0.8]
+  handR.x: [-0.8, 0.8, -0.8]
