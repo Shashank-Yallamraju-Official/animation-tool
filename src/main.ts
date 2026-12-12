@@ -16,8 +16,6 @@ const ICONS: Record<string, string> = {
   speak: "M3 3.5h10v7H7.5L4.5 13v-2.5H3z",
   move: "M2.5 8h11M9.5 4l4 4-4 4",
   react: "M8 2.5v7M8 12.6v.4",
-  soft: "M8 3a5 5 0 1 0 0 10a5 5 0 1 0 0-10",
-  cutout: "M3 12 5 3l8 2-1 8z",
 };
 const icon = (id: string) =>
   ICONS[id] ? `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${ICONS[id]}"/></svg>` : `<span class="txt">${id}</span>`;
@@ -335,6 +333,7 @@ function buildCoverage() {
       const props = Object.keys(a.tracks)
         .filter((k) => k.startsWith(part + "."))
         .map((k) => k.split(".")[1]);
+      if (a.swaps[part]) props.push("swap");
       const td = document.createElement("td");
       const dot = document.createElement("span");
       dot.className = props.length ? "dot" : "dot none";
@@ -350,24 +349,16 @@ function buildCoverage() {
 // ---- toolbar -----------------------------------------------------------------------
 
 function buildSkins() {
-  const seg = $("skins");
-  seg.replaceChildren();
+  const sel = $<HTMLSelectElement>("skins");
+  sel.replaceChildren();
   for (const s of data.skins) {
-    const b = document.createElement("button");
-    b.innerHTML = icon(s.id);
-    b.setAttribute("aria-label", `${s.id} skin`);
-    b.setAttribute("aria-pressed", String(s.id === skin.id));
-    b.title = `${s.id}  ·  ${s.motion.fps ? `stepped at ${s.motion.fps} fps` : "smooth"}, exaggeration ${s.motion.exaggeration}`;
-    b.addEventListener("click", () => {
-      skin = skins.find((x) => x.id === s.id) ?? skin;
-      try {
-        localStorage.setItem("toon.skin", skin.id);
-      } catch {}
-      buildSkins();
-      draw();
-    });
-    seg.appendChild(b);
+    const o = document.createElement("option");
+    o.value = o.textContent = s.id;
+    o.selected = s.id === skin.id;
+    sel.appendChild(o);
   }
+  const d = data.skins.find((s) => s.id === skin.id);
+  if (d) sel.title = `Skin: ${d.id}  ·  ${d.motion.fps ? `stepped at ${d.motion.fps} fps` : "smooth"}, exaggeration ${d.motion.exaggeration}`;
 }
 
 function setPlaying(on: boolean) {
@@ -384,6 +375,14 @@ function start() {
   new ResizeObserver(resize).observe($("grid"));
   new ResizeObserver(resize).observe($("solo-canvas"));
 
+  $("skins").addEventListener("change", () => {
+    skin = skins.find((x) => x.id === $<HTMLSelectElement>("skins").value) ?? skin;
+    try {
+      localStorage.setItem("toon.skin", skin.id);
+    } catch {}
+    buildSkins();
+    draw();
+  });
   $("reroll").addEventListener("click", reroll);
   $("play").addEventListener("click", () => setPlaying(!playing));
   $("speed").addEventListener("click", () => {

@@ -1,0 +1,23 @@
+# Gielis superformula: r = (|cos(m·θ/4)|^n2 + |sin(m·θ/4)|^n3)^(-1/n1).
+# m is the number of lobes. Heavier characters get more lobes; big heads get rounder.
+parts:
+  body: { shape: superformula, m: [3, 7, weight], n1: 4, n2: 7, n3: 7, rotate: 90 }
+  head: { shape: superformula, m: 6, n1: [1.2, 6, head], n2: 4, n3: 4 }
+  hand: { shape: superformula, m: 5, n1: 0.6, n2: 1.2, n3: 1.2, rotate: 90 }
+  foot: { shape: superformula, m: 3, n1: 3, n2: 5, n3: 5, rotate: 90 }
+  eyes:
+    shape: superformula
+    m: 4
+    n1: 0.5
+    n2: 0.5
+    n3: 0.5
+    scale: 1.5
+    swaps:
+      wide: { shape: superellipse, n: 2, scale: 1.8 }
+palette:
+  hue: [165, 48]
+  saturation: 52
+  lightness: [52, 62]
+style: { fill: true, stroke: 0.03, line: ink }
+motion: { ease: inOut, exaggeration: 1, fps: 8 }           # stepped, on threes
+scene: { shadow: soft }

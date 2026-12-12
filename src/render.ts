@@ -1,4 +1,5 @@
 import type { Action, EaseName, Track } from "./actions";
+import { WAVES } from "./curves";
 import { PROPS, PROP_REST, RIG, type Prop, type Size, type Traits } from "./rig";
 import { drawFnFor, type Skin, type Theme } from "./skins";
 
@@ -11,7 +12,11 @@ const EASE: Record<EaseName, (t: number) => number> = {
   },
 };
 
-function sample(track: Track, t: number, ease: (t: number) => number): number {
+function sample(track: Track, t: number, ease: (t: number) => number, rest: number): number {
+  if (!Array.isArray(track)) {
+    const wave = WAVES[track.fn] ?? WAVES.sine;
+    return rest + track.bias + track.amp * wave(track.cycles * t + track.phase, t, track.decay);
+  }
   const keys: [number, number][] =
     typeof track[0] === "number"
       ? (track as number[]).map((v, i, a) => [a.length > 1 ? i / (a.length - 1) : 0, v])
@@ -27,7 +32,7 @@ function sample(track: Track, t: number, ease: (t: number) => number): number {
   return keys[keys.length - 1][1];
 }
 
-export type Pose = Record<string, { x: number; y: number; rot: number; sx: number; sy: number; o: number; size: Size }>;
+export type Pose = Record<string, { x: number; y: number; rot: number; sx: number; sy: number; o: number; size: Size; swap?: string }>;
 
 /** Playback rate: every character performs at its own speed. */
 export const rateOf = (t: Traits) => 0.8 + t.energy * 0.45;
@@ -55,7 +60,7 @@ export function pose(traits: Traits, action: Action, phase: number, skin: Skin):
     for (const prop of PROPS) {
       const track = action.tracks[`${part.id}.${prop}`];
       const rest = PROP_REST[prop];
-      v[prop] = track ? rest + (sample(track, t, ease) - rest) * ex : rest;
+      v[prop] = track ? rest + (sample(track, t, ease, rest) - rest) * ex : rest;
     }
     const size = sizes[part.id];
     const rest = part.rest(traits, sizes);
@@ -72,6 +77,8 @@ export function pose(traits: Traits, action: Action, phase: number, skin: Skin):
       sy: v.sy,
       o: v.o * (parent?.o ?? 1),
       size,
+      // Swaps hold: the latest key at or before t wins.
+      swap: action.swaps[part.id]?.reduce<string | undefined>((cur, [kt, name]) => (kt <= t + 1e-9 ? name : cur), undefined),
     };
   }
   return out;
@@ -106,7 +113,7 @@ export function render(
       ctx.rotate((s.rot * Math.PI) / 180);
       ctx.scale(s.sx, s.sy);
       ctx.globalAlpha = s.o * alpha;
-      draw({ ctx, w: s.size.w * px, h: s.size.h * px, px, colors, theme });
+      draw({ ctx, w: s.size.w * px, h: s.size.h * px, px, colors, theme, traits, swap: s.swap });
       ctx.restore();
     }
   };

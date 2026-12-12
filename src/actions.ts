@@ -1,11 +1,16 @@
 export type EaseName = "linear" | "inOut" | "outBack";
-// A track is values evenly spaced over the clip, or explicit [time 0..1, value] pairs.
-export type Track = number[] | [number, number][];
+
+/** A cadence: value = rest + bias + amp · wave(cycles·t + phase). */
+export type Wave = { fn: string; amp: number; cycles: number; phase: number; bias: number; decay: number };
+// A track is keyframes (values spaced evenly, or [time 0..1, value] pairs) or a wave.
+export type Track = number[] | [number, number][] | Wave;
 export type Action = {
   id: string;
   duration: number; // seconds at energy 0.5
-  ease?: EaseName; // overrides the skin's default
+  ease?: EaseName; // for keyframed tracks; overrides the skin's default
   tracks: Record<string, Track>; // "part.prop"
+  /** Per part: which named artwork variant shows from each time on. */
+  swaps: Record<string, [number, string][]>;
 };
 
 // Unknown names fail loudly, with a suggestion.

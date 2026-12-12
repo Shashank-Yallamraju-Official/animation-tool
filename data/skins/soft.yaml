@@ -1,12 +1,20 @@
-# Round and colourful. Warmth becomes hue.
-draw: soft
+# Lamé curves (superellipses): |x|^n + |y|^n = 1.
+# n = 2 is an ellipse; higher n squares it off. Heavier characters get boxier bodies.
+parts:
+  body: { shape: superellipse, n: [2.2, 4.5, weight] }
+  head: { shape: superellipse, n: 2.4 }
+  hand: { shape: superellipse, n: 2 }
+  foot: { shape: superellipse, n: 3 }
+  eyes:
+    shape: superellipse
+    n: 2
+    swaps:
+      wide: { shape: superellipse, n: 2, scale: 1.5 }
+      shut: { shape: superellipse, n: 2, scale: [1.6, 0.25] }
 palette:
-  hue: [215, 18]        # cool .. warm
+  hue: [215, 18]          # cool .. warm
   saturation: 58
   lightness: [60, 60]
-motion:
-  ease: inOut
-  exaggeration: 1.2
-  fps: null             # smooth
-scene:
-  shadow: soft
+style: { fill: true }
+motion: { ease: inOut, exaggeration: 1.2, fps: null }     # smooth
+scene: { shadow: soft }

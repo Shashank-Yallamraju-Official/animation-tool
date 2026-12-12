@@ -1,0 +1,19 @@
+# Harmonic blobs: r = 1 + Σ (amp/j)·cos(j·k·θ + j·twist), a truncated Fourier series.
+# Energy sets how rough the outline is; weight twists the body.
+parts:
+  body: { shape: harmonic, k: 2, amp: [0.08, 0.3, energy], terms: 3, twist: [0, 3.1, weight] }
+  head: { shape: harmonic, k: 3, amp: [0.05, 0.22, energy], terms: 4, twist: 1.2 }
+  hand: { shape: harmonic, k: 5, amp: 0.3, terms: 1 }
+  foot: { shape: harmonic, k: 2, amp: 0.2, terms: 2 }
+  eyes:
+    shape: superellipse
+    n: 2
+    swaps:
+      wide: { shape: harmonic, k: 4, amp: 0.25, terms: 1, scale: 1.7 }
+palette:
+  hue: [8, 200]
+  saturation: 46
+  lightness: [58, 50]
+style: { fill: true, stroke: 0.05, line: paper }
+motion: { ease: inOut, exaggeration: 1.35, fps: null }
+scene: { shadow: soft }

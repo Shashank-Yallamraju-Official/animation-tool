@@ -1,6 +1,7 @@
 import type { EaseName } from "./actions";
-import type { SkinData } from "./data";
-import type { Traits } from "./rig";
+import { unitShape } from "./curves";
+import type { Param, ShapeSpec, SkinData } from "./data";
+import { RIG, type Traits } from "./rig";
 
 export type Colors = { body: string; head: string; limb: string; eye: string };
 export type Theme = { paper: string; shadow: string; ink: string };
@@ -11,6 +12,8 @@ export type DrawCtx = {
   px: number; // one character unit in px
   colors: Colors;
   theme: Theme;
+  traits: Traits;
+  swap?: string; // named artwork variant requested by the action, if any
 };
 
 // The skin contract. A skin decides how traits look, how each part is drawn,
@@ -25,117 +28,87 @@ export type Skin = {
 };
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const base = (partId: string) => partId.replace(/[LR]$/, "");
+const COLOR_OF: Record<string, keyof Colors> = { body: "body", head: "head", hand: "limb", foot: "limb", eyes: "eye" };
+const FALLBACK: ShapeSpec = { shape: "superellipse", params: {} };
 
-// --- soft: round, colourful, smooth, a little bouncy -------------------------
-const softParts: Skin["parts"] = {
-    body: ({ ctx, w, h, colors }) => {
-      ctx.fillStyle = colors.body;
-      ctx.beginPath();
-      ctx.roundRect(-w / 2, -h, w, h, Math.min(w, h) * 0.46);
-      ctx.fill();
-    },
-    head: ({ ctx, w, colors }) => {
-      ctx.fillStyle = colors.head;
-      ctx.beginPath();
-      ctx.arc(0, -w / 2, w / 2, 0, Math.PI * 2);
-      ctx.fill();
-    },
-    eyes: ({ ctx, w, px, colors }) => {
-      ctx.fillStyle = colors.eye;
-      for (const s of [-1, 1]) {
-        ctx.beginPath();
-        ctx.arc(s * px * 0.11, 0, w / 2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    },
-    hand: ({ ctx, w, colors }) => {
-      ctx.fillStyle = colors.limb;
-      ctx.beginPath();
-      ctx.arc(0, 0, w / 2, 0, Math.PI * 2);
-      ctx.fill();
-    },
-    foot: ({ ctx, w, h, colors }) => {
-      ctx.fillStyle = colors.limb;
-      ctx.beginPath();
-      ctx.roundRect(-w / 2, -h, w, h, h / 2);
-      ctx.fill();
-    },
-};
+/** A parameter is a number, or [low, high, trait]: the character's trait picks the value. */
+const resolve = (p: Param, t: Traits) => (typeof p === "number" ? p : lerp(p[0], p[1], t[p[2]]));
 
-// --- cutout: faceted grey paper, hard shadow, stepped on twos ----------------
-function paper(d: DrawCtx, fill: string, pts: [number, number][]) {
-  const { ctx, px, theme } = d;
-  const path = () => {
+// Every part of every skin is drawn by this one function: a formula, fitted to
+// the part's box, hung from its anchor, painted in the skin's style.
+function drawShape(d: DrawCtx, partId: string, spec: ShapeSpec, style: SkinData["style"]) {
+  const { ctx, w, h, px, theme, traits } = d;
+  const chosen = (d.swap && spec.swaps?.[d.swap]) || spec; // unknown swap: fall back to the base shape
+  const params: Record<string, number> = {};
+  for (const [k, v] of Object.entries(chosen.params)) params[k] = resolve(v, traits);
+  const pts = unitShape(chosen.shape, params, resolve(chosen.rotate ?? 0, traits));
+  const [sx, sy] = chosen.scale ?? [1, 1];
+  const [ax, ay] = chosen.anchor ?? spec.anchor ?? RIG.find((p) => p.id === partId)!.anchor;
+  const color = d.colors[COLOR_OF[base(partId)] ?? "body"];
+  const isEyes = base(partId) === "eyes";
+
+  const path = (cx: number) => {
     ctx.beginPath();
-    pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    pts.forEach(([x, y], i) => {
+      const X = cx + (x * sx + 0.5 - ax) * w;
+      const Y = (y * sy + 0.5 - ay) * h;
+      i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y);
+    });
     ctx.closePath();
   };
-  ctx.lineJoin = "round";
-  // Hard shadow: the screen-space offset is baked in by the renderer via shadowOffset.
-  ctx.save();
-  ctx.shadowColor = theme.shadow;
-  ctx.shadowOffsetX = px * 0.035 * devicePixelRatio;
-  ctx.shadowOffsetY = px * 0.045 * devicePixelRatio;
-  ctx.shadowBlur = 0;
-  ctx.strokeStyle = theme.paper;
-  ctx.lineWidth = px * 0.07;
-  path();
-  ctx.stroke();
-  ctx.restore();
-  ctx.strokeStyle = theme.paper;
-  ctx.lineWidth = px * 0.07;
-  path();
-  ctx.stroke();
-  ctx.fillStyle = fill;
-  path();
-  ctx.fill();
+  const paint = (cx: number) => {
+    ctx.lineJoin = "round";
+    const line = px * style.stroke;
+    if (isEyes) {
+      ctx.fillStyle = color;
+      path(cx);
+      ctx.fill();
+      return;
+    }
+    if (style.cast > 0) {
+      // A hard offset shadow, like cut paper lifted off the page.
+      ctx.save();
+      ctx.shadowColor = theme.shadow;
+      ctx.shadowOffsetX = px * style.cast * 0.8 * devicePixelRatio;
+      ctx.shadowOffsetY = px * style.cast * devicePixelRatio;
+      ctx.fillStyle = ctx.strokeStyle = style.line === "paper" ? theme.paper : color;
+      ctx.lineWidth = line;
+      path(cx);
+      style.fill ? ctx.fill() : ctx.stroke();
+      if (style.fill && line) ctx.stroke();
+      ctx.restore();
+    }
+    if (style.fill) {
+      if (line && style.line !== "self") {
+        ctx.strokeStyle = style.line === "paper" ? theme.paper : theme.ink;
+        ctx.lineWidth = line;
+        path(cx);
+        ctx.stroke();
+      }
+      ctx.fillStyle = color;
+      path(cx);
+      ctx.fill();
+    } else {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = line || px * 0.03;
+      path(cx);
+      ctx.stroke();
+    }
+  };
+  // The eyes part is one shape drawn twice, either side of the pivot.
+  if (isEyes) for (const s of [-1, 1]) paint(s * px * 0.11);
+  else paint(0);
 }
-
-const cutoutParts: Skin["parts"] = {
-    body: (d) =>
-      paper(d, d.colors.body, [
-        [-d.w * 0.5, 0],
-        [-d.w * 0.36, -d.h],
-        [d.w * 0.3, -d.h * 0.96],
-        [d.w * 0.5, -d.h * 0.06],
-      ]),
-    head: (d) => {
-      const r = d.w / 2;
-      paper(d, d.colors.head, [
-        [-r * 0.55, 0],
-        [-r, -r * 0.8],
-        [-r * 0.7, -r * 1.75],
-        [r * 0.2, -r * 2],
-        [r, -r * 1.3],
-        [r * 0.75, -r * 0.2],
-      ]);
-    },
-    eyes: ({ ctx, w, h, px, colors }) => {
-      ctx.fillStyle = colors.eye;
-      for (const s of [-1, 1]) ctx.fillRect(s * px * 0.11 - w * 0.7, -h * 0.35, w * 1.4, h * 0.7);
-    },
-    hand: (d) => {
-      const r = d.w / 2;
-      paper(d, d.colors.limb, [
-        [0, -r],
-        [r, 0],
-        [0, r],
-        [-r, 0],
-      ]);
-    },
-    foot: (d) =>
-      paper(d, d.colors.limb, [
-        [-d.w / 2, 0],
-        [-d.w * 0.3, -d.h],
-        [d.w / 2, 0],
-      ]),
-};
-
-// Artwork lives in code; everything else about a skin lives in its file.
-export const DRAW_SETS: Record<string, Skin["parts"]> = { soft: softParts, cutout: cutoutParts };
 
 export function makeSkin(d: SkinData): Skin {
   const { hue, saturation: sat, lightness } = d.palette;
+  const parts: Skin["parts"] = {};
+  for (const part of RIG) {
+    if (part.id === "root") continue;
+    const spec = d.parts[part.id] ?? d.parts[base(part.id)] ?? FALLBACK;
+    parts[part.id] = (ctx) => drawShape(ctx, part.id, spec, d.style);
+  }
   return {
     id: d.id,
     palette: (t) => {
@@ -148,13 +121,10 @@ export function makeSkin(d: SkinData): Skin {
         eye: `hsl(${h} ${Math.min(sat, 40)}% 14%)`,
       };
     },
-    parts: DRAW_SETS[d.draw] ?? {},
+    parts,
     motion: d.motion,
     scene: d.scene,
   };
 }
 
-// Parts that share artwork (left/right) resolve to one draw function.
-export function drawFnFor(skin: Skin, partId: string) {
-  return skin.parts[partId] ?? skin.parts[partId.replace(/[LR]$/, "")];
-}
+export const drawFnFor = (skin: Skin, partId: string) => skin.parts[partId];

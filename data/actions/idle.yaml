@@ -1,8 +1,9 @@
-# Values are relative to the part's own size, so this plays on every character.
+# Breathing, as waves. Every track is: rest + bias + amp · wave(cycles·t + phase).
 duration: 2.6
 tracks:
-  body.sy: [1, 1.035, 1]
-  body.sx: [1, 0.985, 1]
-  handL.y: [0, 0.12, 0]
-  handR.y: [0, 0.12, 0]
-  head.rot: [0, 1.5, 0, -1.5, 0]
+  body.sy: { fn: bounce, amp: 0.035 }
+  body.sx: { fn: bounce, amp: -0.015 }
+  handL.y: { fn: bounce, amp: 0.12 }
+  handR.y: { fn: bounce, amp: 0.12 }
+  head.rot: { fn: sine, amp: 1.5 }
+  eyes.swap: [[0, open], [0.9, shut], [0.96, open]]      # a blink, where the skin has one

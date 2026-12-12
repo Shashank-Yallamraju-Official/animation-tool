@@ -1,13 +1,12 @@
-# Values are relative to the part's own size, so this plays on every character.
+# A walk cycle built from phase-shifted waves. The feet are half a cycle apart.
 duration: 0.9
-ease: inOut
 tracks:
-  root.y: [0, -0.03, 0, -0.03, 0]
-  body.rot: [5, 6, 5, 6, 5]
-  body.sy: [1, 1.03, 1, 1.03, 1]
-  footL.x: [-0.7, 0.7, -0.7]
-  footL.y: [0, -1.1, 0, 0, 0]
-  footR.x: [0.7, -0.7, 0.7]
-  footR.y: [0, 0, 0, -1.1, 0]
-  handL.x: [0.8, -0.8, 0.8]
-  handR.x: [-0.8, 0.8, -0.8]
+  root.y: { fn: bounce, amp: -0.03, cycles: 2 }
+  body.rot: { fn: bounce, amp: 1, cycles: 2, bias: 5 }
+  body.sy: { fn: bounce, amp: 0.03, cycles: 2 }
+  footL.x: { fn: sine, amp: 0.7, phase: -0.25 }
+  footL.y: { fn: hop, amp: -1.1 }
+  footR.x: { fn: sine, amp: 0.7, phase: 0.25 }
+  footR.y: { fn: hop, amp: -1.1, phase: 0.5 }
+  handL.x: { fn: sine, amp: 0.8, phase: 0.25 }
+  handR.x: { fn: sine, amp: 0.8, phase: -0.25 }

@@ -1,5 +1,5 @@
 <title>Toon bench</title>
-<meta name="claude:search" content="Toon bench is a character animation test grid. Eight generated cut-out style characters each loop through four actions: idle, speak, move and react. Switch between a soft colourful skin and a grey paper cut-out skin, lock and reroll characters, and open any cell in a solo view with a scrubber, slow motion, onion skinning and trait sliders. A coverage matrix shows which actions animate which parts. A rigged 2D animation preview, like an animated model sheet.">
+<meta name="claude:search" content="Toon bench is a character animation test grid. Eight generated cut-out style characters each loop through four actions: idle, speak, move and react. Every shape is a formula (superellipses, superformula, cycloids, harmonic blobs) and every skin is swappable. You can lock and reroll characters, and open any cell in a solo view with a scrubber, slow motion, onion skinning and trait sliders. A coverage matrix shows which actions animate which parts. A rigged 2D animation preview, like an animated model sheet.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400&display=swap">
 <style>
@@ -18,6 +18,7 @@
   --bg: #f6f6f9; --cell: #ffffff; --line: #e3e4ea; --fg: #1b1c22; --muted: #7a7d8a;
   --accent: #4f56d6; --paper: #ffffff; --cast: rgba(30,32,50,.22); color-scheme: light }
 
+[hidden] { display: none !important; }
 body { background: var(--bg); color: var(--fg); font-family: var(--sans);
   padding-block: 20px 40px;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
@@ -31,6 +32,9 @@ button { font: inherit; color: var(--muted); background: transparent; border: 1p
 button:hover { color: var(--fg); border-color: var(--muted); }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+select { font: 400 11px/1 var(--mono); color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 7px; height: 34px; padding: 0 8px; max-width: 110px; cursor: pointer; }
+select:hover { border-color: var(--muted); }
+select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .seg { display: flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; width: auto; min-width: 34px; padding: 0 8px; }
 .seg button[aria-pressed="true"] { color: var(--fg); background: var(--line); }
@@ -71,7 +75,7 @@ input[type="range"] { width: 100%; min-width: 0; accent-color: var(--accent); ma
 <div class="wrap">
   <div class="bar">
     <h1>Toon bench</h1>
-    <div class="seg" id="skins" role="group" aria-label="Skin"></div>
+    <select id="skins" aria-label="Skin"></select>
     <button id="reroll" aria-label="Reroll characters" title="Reroll characters">
       <svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/><circle cx="5.8" cy="5.8" r=".5"/><circle cx="10.2" cy="10.2" r=".5"/><circle cx="8" cy="8" r=".5"/></svg></button>
     <button id="speed" class="txt" aria-label="Playback speed" title="Playback speed">1×</button>

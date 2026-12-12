@@ -1,0 +1,10 @@
+# A damped spring: amp · e^(-decay·t) · sin(2π·cycles·t). Struck once per loop, then it settles.
+duration: 1.6
+tracks:
+  body.sx: { fn: spring, amp: 0.2, cycles: 3, decay: 4 }
+  body.sy: { fn: spring, amp: -0.2, cycles: 3, decay: 4 }
+  head.y: { fn: spring, amp: 0.1, cycles: 3, decay: 3, phase: -0.1 }
+  head.rot: { fn: spring, amp: 7, cycles: 2, decay: 3 }
+  handL.y: { fn: spring, amp: 0.9, cycles: 3, decay: 3, phase: -0.15 }
+  handR.y: { fn: spring, amp: 0.9, cycles: 3, decay: 3, phase: -0.2 }
+  eyes.swap: [[0, wide], [0.35, open]]

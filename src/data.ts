@@ -1,14 +1,26 @@
 // The file contracts. Everything in data/ is parsed, then checked here, so the
 // dev server, the CLI and the static build all agree on what is valid.
-import { nearest, type Action, type EaseName, type Track } from "./actions";
+import { nearest, type Action, type EaseName, type Track, type Wave } from "./actions";
 import type { Character } from "./character";
+import { CURVES, WAVES } from "./curves";
 import { PART_IDS, PROPS, TRAIT_KEYS, type Traits } from "./rig";
 
 const EASES: readonly EaseName[] = ["linear", "inOut", "outBack"];
 
+/** A number, or [low, high, trait]: the character's trait picks a value in the range. */
+export type Param = number | [number, number, keyof Traits];
+export type ShapeSpec = {
+  shape: string; // a curve from src/curves.ts
+  params: Record<string, Param>;
+  rotate?: Param; // degrees
+  scale?: [number, number];
+  anchor?: [number, number];
+  swaps?: Record<string, ShapeSpec>;
+};
 export type SkinData = {
   id: string;
-  draw: string;
+  parts: Record<string, ShapeSpec>;
+  style: { fill: boolean; stroke: number; line: "self" | "paper" | "ink"; cast: number };
   palette: { hue: [number, number]; saturation: number; lightness: [number, number] };
   motion: { ease: EaseName; exaggeration: number; fps: number | null };
   scene: { shadow: "soft" | "hard" };
@@ -35,10 +47,7 @@ function lineOf(text: string, needle: string): number {
   return i < 0 ? 1 : i + 1;
 }
 
-export function assemble(
-  src: { actions: Source[]; skins: Source[]; characters: Source[] },
-  drawSets: string[],
-): Omit<ToonData, "dev"> {
+export function assemble(src: { actions: Source[]; skins: Source[]; characters: Source[] }): Omit<ToonData, "dev"> {
   const errors: string[] = [];
   const err = (s: Source, needle: string, msg: string) => errors.push(`${s.file}:${lineOf(s.text, needle)}  ${msg}`);
   const usable = (s: Source) => {
@@ -60,26 +69,102 @@ export function assemble(
       else err(s, "ease", `unknown ease "${v.ease}". Did you mean "${nearest(String(v.ease), EASES)}"?`);
     }
     const tracks: Record<string, Track> = {};
+    const swaps: Action["swaps"] = {};
+    const waveNames = Object.keys(WAVES);
     for (const [key, track] of Object.entries(isObj(v.tracks) ? v.tracks : {})) {
       const [part, prop, extra] = key.split(".");
       if (!PART_IDS.includes(part))
         err(s, key, `unknown part "${part}" in "${key}". Did you mean "${nearest(part, PART_IDS)}"?`);
-      else if (extra !== undefined || !(PROPS as readonly string[]).includes(prop))
-        err(s, key, `unknown property "${prop}" in "${key}". Did you mean "${nearest(prop ?? "", PROPS)}"?`);
-      else if (!Array.isArray(track) || !track.length || !(track.every(isNum) || track.every(isPair)))
-        err(s, key, `"${key}" must be a list of numbers, or a list of [time, value] pairs.`);
+      else if (extra === undefined && prop === "swap") {
+        // Named artwork variants: [open, wide, open] spaced evenly, or [[0, open], [0.2, wide]].
+        const list = Array.isArray(track) ? track : [];
+        const keys = list.map((k, i): [number, string] | null =>
+          typeof k === "string" ? [i / list.length, k] : Array.isArray(k) && isNum(k[0]) && typeof k[1] === "string" ? [k[0], k[1]] : null,
+        );
+        if (!keys.length || keys.includes(null)) err(s, key, `"${key}" must be a list of names, or a list of [time, name] pairs.`);
+        else swaps[part] = keys as [number, string][];
+      } else if (extra !== undefined || !(PROPS as readonly string[]).includes(prop))
+        err(s, key, `unknown property "${prop}" in "${key}". Did you mean "${nearest(prop ?? "", [...PROPS, "swap"])}"?`);
+      else if (isObj(track)) {
+        // A cadence: { fn: sine, amp: 0.1, cycles: 1, phase: 0, bias: 0, decay: 4 }
+        const known = ["fn", "amp", "cycles", "phase", "bias", "decay"];
+        const bad = Object.keys(track).find((k) => !known.includes(k));
+        if (!waveNames.includes(String(track.fn)))
+          err(s, key, `unknown wave "${track.fn}" in "${key}". Did you mean "${nearest(String(track.fn), waveNames)}"?`);
+        else if (bad) err(s, key, `unknown wave setting "${bad}" in "${key}". Did you mean "${nearest(bad, known)}"?`);
+        else if (!isNum(track.amp)) err(s, key, `"${key}" needs a numeric "amp".`);
+        else {
+          const num = (k: string, d: number) => (isNum(track[k]) ? (track[k] as number) : d);
+          tracks[key] = { fn: String(track.fn), amp: track.amp, cycles: num("cycles", 1), phase: num("phase", 0), bias: num("bias", 0), decay: num("decay", 4) } satisfies Wave;
+        }
+      } else if (!Array.isArray(track) || !track.length || !(track.every(isNum) || track.every(isPair)))
+        err(s, key, `"${key}" must be a list of numbers, a list of [time, value] pairs, or a wave like { fn: sine, amp: 0.1 }.`);
       else tracks[key] = track as Track;
     }
-    actions.push({ id: idOf(s.file), duration: v.duration, ease, tracks });
+    actions.push({ id: idOf(s.file), duration: v.duration, ease, tracks, swaps });
   }
 
   const skins: SkinData[] = [];
   for (const s of src.skins.filter(usable)) {
     const v = s.value as Record<string, unknown>;
-    if (!drawSets.includes(String(v.draw))) {
-      err(s, "draw", `unknown draw set "${v.draw}". Did you mean "${nearest(String(v.draw), drawSets)}"?`);
-      continue;
+    // Artwork: one formula per part. handL/handR and footL/footR may share "hand" and "foot".
+    const curveNames = Object.keys(CURVES);
+    const SPEC_KEYS = ["shape", "rotate", "scale", "anchor", "swaps"];
+    const readParam = (val: unknown, where: string): Param | null => {
+      if (isNum(val)) return val;
+      if (Array.isArray(val) && val.length === 3 && isNum(val[0]) && isNum(val[1])) {
+        if ((TRAIT_KEYS as readonly string[]).includes(val[2])) return [val[0], val[1], val[2]];
+        err(s, where, `unknown trait "${val[2]}" in "${where}". Did you mean "${nearest(String(val[2]), TRAIT_KEYS)}"?`);
+        return null;
+      }
+      err(s, where, `"${where}" must be a number, or [low, high, trait].`);
+      return null;
+    };
+    const readSpec = (raw: unknown, where: string): ShapeSpec | null => {
+      if (!isObj(raw) || !curveNames.includes(String(raw.shape))) {
+        const got = isObj(raw) ? raw.shape : raw;
+        err(s, where, `unknown shape "${got}" for "${where}". Did you mean "${nearest(String(got), curveNames)}"?`);
+        return null;
+      }
+      const def = CURVES[String(raw.shape)];
+      const spec: ShapeSpec = { shape: String(raw.shape), params: {} };
+      for (const [k, val] of Object.entries(raw)) {
+        if (k === "shape") continue;
+        if (k === "rotate") {
+          const r = readParam(val, k);
+          if (r !== null) spec.rotate = r;
+        } else if (k === "scale") spec.scale = isPair(val) ? val : isNum(val) ? [val, val] : undefined;
+        else if (k === "anchor") spec.anchor = isPair(val) ? val : undefined;
+        else if (k === "swaps") {
+          spec.swaps = {};
+          for (const [name, sub] of Object.entries(isObj(val) ? val : {})) {
+            const sp = readSpec(sub, name);
+            if (sp) spec.swaps[name] = sp;
+          }
+        } else if (k in def.params) {
+          const r = readParam(val, k);
+          if (r !== null) spec.params[k] = r;
+        } else
+          err(s, k, `"${raw.shape}" has no setting "${k}" (in "${where}"). Did you mean "${nearest(k, [...Object.keys(def.params), ...SPEC_KEYS])}"?`);
+      }
+      return spec;
+    };
+    const parts: Record<string, ShapeSpec> = {};
+    const partKeys = [...PART_IDS.filter((p) => p !== "root"), "hand", "foot"];
+    for (const [k, raw] of Object.entries(isObj(v.parts) ? v.parts : {})) {
+      if (!partKeys.includes(k)) {
+        err(s, k, `unknown part "${k}". Did you mean "${nearest(k, partKeys)}"?`);
+        continue;
+      }
+      const spec = readSpec(raw, k);
+      if (spec) parts[k] = spec;
     }
+    for (const id of PART_IDS)
+      if (id !== "root" && !parts[id] && !parts[id.replace(/[LR]$/, "")])
+        err(s, "parts", `no shape for part "${id}". It will be drawn as a plain ellipse.`);
+    const st = isObj(v.style) ? v.style : {};
+    if (st.line !== undefined && !["self", "paper", "ink"].includes(String(st.line)))
+      err(s, "line", `unknown line "${st.line}". Use "self", "paper" or "ink".`);
     const p = isObj(v.palette) ? v.palette : {};
     const m = isObj(v.motion) ? v.motion : {};
     const sc = isObj(v.scene) ? v.scene : {};
@@ -89,7 +174,13 @@ export function assemble(
       err(s, "shadow", `unknown shadow "${sc.shadow}". Use "soft" or "hard".`);
     skins.push({
       id: idOf(s.file),
-      draw: String(v.draw),
+      parts,
+      style: {
+        fill: st.fill !== false,
+        stroke: isNum(st.stroke) ? st.stroke : 0,
+        line: st.line === "paper" || st.line === "ink" ? st.line : "self",
+        cast: isNum(st.cast) ? st.cast : 0,
+      },
       palette: {
         hue: isPair(p.hue) ? p.hue : [215, 18],
         saturation: isNum(p.saturation) ? p.saturation : 50,

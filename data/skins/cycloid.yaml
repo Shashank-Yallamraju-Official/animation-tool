@@ -1,0 +1,21 @@
+# Rolling-circle curves, drawn as line art.
+# Epicycloid: a circle rolling outside another. Hypocycloid: rolling inside. Plus a rose and a Lissajous figure.
+parts:
+  body: { shape: epicycloid, k: [2, 6, weight], rotate: 90 }
+  head: { shape: hypocycloid, k: [5, 9, head], rotate: 90 }
+  hand: { shape: rose, k: 3, rotate: 90 }
+  foot: { shape: hypocycloid, k: 3, rotate: 90 }
+  eyes:
+    shape: lissajous
+    a: 1
+    b: 2
+    scale: 2
+    swaps:
+      wide: { shape: rose, k: 2, scale: 2.6 }
+palette:
+  hue: [285, 40]
+  saturation: 70
+  lightness: [66, 66]
+style: { fill: false, stroke: 0.028 }
+motion: { ease: outBack, exaggeration: 1.1, fps: 24 }      # on ones
+scene: { shadow: soft }

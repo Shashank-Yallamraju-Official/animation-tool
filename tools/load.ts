@@ -5,7 +5,6 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { assemble, type Source, type ToonData } from "../src/data";
 import { TRAIT_KEYS } from "../src/rig";
-import { DRAW_SETS } from "../src/skins";
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const DATA_DIR = join(ROOT, "data");
@@ -28,10 +27,7 @@ function readDir(kind: string): Source[] {
 }
 
 export function loadData(): Omit<ToonData, "dev"> {
-  return assemble(
-    { actions: readDir("actions"), skins: readDir("skins"), characters: readDir("characters") },
-    Object.keys(DRAW_SETS),
-  );
+  return assemble({ actions: readDir("actions"), skins: readDir("skins"), characters: readDir("characters") });
 }
 
 const safeName = (name: unknown) => (typeof name === "string" && /^[\w-]{1,40}$/.test(name) ? name : null);
