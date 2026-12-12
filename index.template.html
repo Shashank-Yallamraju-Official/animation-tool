@@ -1,0 +1,74 @@
+<title>Toon bench</title>
+<meta name="claude:search" content="Toon bench is a character animation test grid. Eight generated cut-out style characters each loop through four actions: idle, speak, move and react. Switch between a soft colourful skin and a grey paper cut-out skin, reroll the characters, or pause playback. A rigged 2D animation preview, like an animated model sheet.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+/* Layout: one quiet toolbar, then a model sheet: rows are characters, columns are actions. */
+:root {
+  --bg: #0e0f13; --cell: #15171d; --line: #23262f; --fg: #e6e7ec; --muted: #7d8190;
+  --accent: #7c83f5; --paper: #ecebf2; --cast: rgba(0,0,0,.45);
+  --sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  --bg: #f6f6f9; --cell: #ffffff; --line: #e3e4ea; --fg: #1b1c22; --muted: #7a7d8a;
+  --accent: #4f56d6; --paper: #ffffff; --cast: rgba(30,32,50,.22); color-scheme: light } }
+:root[data-theme="light"] {
+  --bg: #f6f6f9; --cell: #ffffff; --line: #e3e4ea; --fg: #1b1c22; --muted: #7a7d8a;
+  --accent: #4f56d6; --paper: #ffffff; --cast: rgba(30,32,50,.22); color-scheme: light }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--sans);
+  padding-block: 20px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+
+.bar { display: flex; align-items: center; gap: 8px; }
+.bar h1 { font-size: 13px; font-weight: 500; margin: 0 auto 0 0; letter-spacing: .01em; color: var(--muted); }
+button { font: inherit; color: var(--muted); background: transparent; border: 1px solid var(--line);
+  border-radius: 7px; width: 34px; height: 34px; display: grid; place-items: center; cursor: pointer; padding: 0; }
+button:hover { color: var(--fg); border-color: var(--muted); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; }
+.seg button[aria-pressed="true"] { color: var(--fg); background: var(--line); }
+#play[data-state="playing"] .i-play, #play[data-state="paused"] .i-pause { display: none; }
+
+.grid { display: grid; grid-template-columns: 38px repeat(4, minmax(0, 1fr)); gap: 6px; align-items: center; }
+.head { display: grid; place-items: center; color: var(--muted); height: 22px; }
+.head svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.seed { font: 400 11px/1 var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; cursor: help; }
+canvas { display: block; width: 100%; aspect-ratio: 1; background: var(--cell); border: 1px solid var(--line); border-radius: 8px; }
+#errors { font: 400 12px/1.5 var(--mono); color: #f0a0a0; border: 1px solid #6b2b2b; border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; margin: 0; }
+</style>
+
+<div class="wrap">
+  <div class="bar">
+    <h1>Toon bench</h1>
+    <div class="seg" role="group" aria-label="Skin">
+      <button data-skin="soft" aria-pressed="true" aria-label="Soft skin" title="Soft skin: round, colour from warmth, smooth motion">
+        <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5"/></svg></button>
+      <button data-skin="cutout" aria-pressed="false" aria-label="Cut-out skin" title="Cut-out skin: grey paper, tone from warmth, stepped on twos">
+        <svg viewBox="0 0 16 16"><path d="M3 12 5 3l8 2-1 8z"/></svg></button>
+    </div>
+    <button id="reroll" aria-label="Reroll characters" title="Reroll characters">
+      <svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/><circle cx="5.8" cy="5.8" r=".5"/><circle cx="10.2" cy="10.2" r=".5"/><circle cx="8" cy="8" r=".5"/></svg></button>
+    <button id="play" data-state="playing" aria-label="Pause" title="Pause">
+      <svg class="i-pause" viewBox="0 0 16 16"><path d="M5.5 3.5v9M10.5 3.5v9"/></svg>
+      <svg class="i-play" viewBox="0 0 16 16"><path d="M5 3.5 12 8l-7 4.5z"/></svg></button>
+  </div>
+
+  <pre id="errors" hidden></pre>
+
+  <div class="grid" id="grid">
+    <div></div>
+    <div class="head" title="Idle"><svg viewBox="0 0 16 16" aria-label="Idle"><path d="M2 8c2-3 4-3 6 0s4 3 6 0"/></svg></div>
+    <div class="head" title="Speak"><svg viewBox="0 0 16 16" aria-label="Speak"><path d="M3 3.5h10v7H7.5L4.5 13v-2.5H3z"/></svg></div>
+    <div class="head" title="Move"><svg viewBox="0 0 16 16" aria-label="Move"><path d="M2.5 8h11M9.5 4l4 4-4 4"/></svg></div>
+    <div class="head" title="React"><svg viewBox="0 0 16 16" aria-label="React"><path d="M8 2.5v7M8 12.6v.4"/></svg></div>
+  </div>
+</div>
+
+<script>/*BUNDLE*/</script>

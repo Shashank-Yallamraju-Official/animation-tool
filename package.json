@@ -1,0 +1,17 @@
+{
+  "name": "animation-tool",
+  "version": "1.0.0",
+  "description": "Generate rigged 2D characters and preview them across actions and skins.",
+  "scripts": {
+    "build": "tsc && node build.mjs",
+    "typecheck": "tsc"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  },
+  "private": true
+}
