@@ -4,6 +4,7 @@ import { randomSeed, traitsOf, type Character } from "./character";
 import type { ToonData } from "./data";
 import { phaseOf, rateOf, render } from "./render";
 import { PART_IDS, TRAIT_KEYS, type Traits } from "./rig";
+import { createSceneView } from "./sceneview";
 import { makeSkin, type Skin, type Theme } from "./skins";
 
 const MIN_ROWS = 8;
@@ -37,7 +38,9 @@ let onion = false;
 let selected: { row: Row; action: Action } | null = null;
 let clock = 0;
 let last = performance.now();
-let theme: Theme = { paper: "#fff", shadow: "#0003", ink: "#000" };
+let theme: Theme = { paper: "#fff", shadow: "#0003", ink: "#000", dark: true };
+let mode: "bench" | "scene" = "bench";
+let sceneView: ReturnType<typeof createSceneView> | null = null;
 let cells: Cell[] = [];
 let solo: Cell | null = null;
 
@@ -47,6 +50,7 @@ function readTheme() {
     paper: cs.getPropertyValue("--paper").trim(),
     shadow: cs.getPropertyValue("--cast").trim(),
     ink: cs.getPropertyValue("--fg").trim(),
+    dark: cs.colorScheme.includes("dark"),
   };
 }
 
@@ -94,6 +98,7 @@ function applyData(next: ToonData) {
   buildGrid();
   buildCoverage();
   select(selected);
+  sceneView?.apply();
 }
 
 const savedSkin = () => {
@@ -214,6 +219,7 @@ function resize() {
 
 function draw() {
   if (!skin) return;
+  if (mode === "scene") return sceneView?.draw();
   for (const c of cells)
     if (c.size) render(c.ctx, c.size, c.row.traits, c.action, phaseOf(c.row.traits, c.action, clock), skin, theme);
   if (selected && solo?.size) {
@@ -228,7 +234,8 @@ function tick(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   if (playing) {
-    clock += dt * speed;
+    if (mode === "scene") sceneView?.tick(dt * speed);
+    else clock += dt * speed;
     draw();
   }
   requestAnimationFrame(tick);
@@ -361,6 +368,25 @@ function buildSkins() {
   if (d) sel.title = `Skin: ${d.id}  ·  ${d.motion.fps ? `stepped at ${d.motion.fps} fps` : "smooth"}, exaggeration ${d.motion.exaggeration}`;
 }
 
+function setSpeed(next: number) {
+  speed = next;
+  $("speed").textContent = SPEED_LABEL[speed];
+}
+
+function setMode(next: "bench" | "scene") {
+  mode = next;
+  $("bench").hidden = mode !== "bench";
+  $("scene").hidden = mode !== "scene";
+  $("reroll").hidden = $("coverage-toggle").hidden = mode !== "bench";
+  $("mode").setAttribute("aria-pressed", String(mode === "scene"));
+  $("mode").title = mode === "scene" ? "Back to the character grid" : "Scene view";
+  try {
+    localStorage.setItem("toon.mode", mode);
+  } catch {}
+  if (mode === "bench") resize();
+  draw();
+}
+
 function setPlaying(on: boolean) {
   playing = on;
   $("play").dataset.state = on ? "playing" : "paused";
@@ -386,9 +412,24 @@ function start() {
   $("reroll").addEventListener("click", reroll);
   $("play").addEventListener("click", () => setPlaying(!playing));
   $("speed").addEventListener("click", () => {
-    speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
-    $("speed").textContent = SPEED_LABEL[speed];
+    if (!sceneView?.recording()) setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]);
   });
+  sceneView = createSceneView({
+    data: () => data,
+    skin: () => skin,
+    theme: () => theme,
+    playFromStart: () => {
+      setSpeed(1);
+      setPlaying(true);
+    },
+  });
+  sceneView.apply();
+  $("mode").addEventListener("click", () => setMode(mode === "scene" ? "bench" : "scene"));
+  let savedMode: string | null = null;
+  try {
+    savedMode = localStorage.getItem("toon.mode");
+  } catch {}
+  setMode(location.hash === "#scene" || savedMode === "scene" ? "scene" : "bench");
   $("coverage-toggle").addEventListener("click", () => {
     const show = $("coverage").hidden;
     $("coverage").hidden = !show;

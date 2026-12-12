@@ -84,8 +84,56 @@ export function pose(traits: Traits, action: Action, phase: number, skin: Skin):
   return out;
 }
 
-// Rendering: one pose in, one picture out. `ghosts` are extra poses at the
-// given offsets (in seconds of clip time), drawn faintly: onion skinning.
+// Rendering: one pose in, one picture out. Draws a character with its ground
+// point at (x, y), one character unit = px pixels. `ghosts` are extra poses at
+// the given offsets (in seconds of clip time), drawn faintly: onion skinning.
+export function drawCharacter(
+  ctx: CanvasRenderingContext2D,
+  traits: Traits,
+  action: Action,
+  phase: number,
+  skin: Skin,
+  theme: Theme,
+  at: { x: number; y: number; px: number; flip?: boolean },
+  ghosts: number[] = [],
+) {
+  const { px } = at;
+  const colors = skin.palette(traits);
+  const drawPose = (p: Pose, alpha: number) => {
+    for (const part of RIG) {
+      const draw = drawFnFor(skin, part.id);
+      if (!draw) continue;
+      const s = p[part.id];
+      ctx.save();
+      ctx.translate(s.x * px, s.y * px);
+      ctx.rotate((s.rot * Math.PI) / 180);
+      ctx.scale(s.sx, s.sy);
+      ctx.globalAlpha = s.o * alpha;
+      draw({ ctx, w: s.size.w * px, h: s.size.h * px, px, colors, theme, traits, swap: s.swap });
+      ctx.restore();
+    }
+  };
+
+  const p = pose(traits, action, phase, skin);
+  ctx.save();
+  ctx.translate(at.x, at.y);
+  if (at.flip) ctx.scale(-1, 1);
+
+  // Ground shadow shrinks as the character leaves the ground.
+  const lift = Math.max(0, -p.root.y);
+  const sw = p.body.size.w * px * (0.75 - lift * 1.2);
+  ctx.fillStyle = theme.shadow;
+  ctx.beginPath();
+  if (skin.scene.shadow === "soft") ctx.ellipse(p.root.x * px, 0, sw, px * 0.05, 0, 0, Math.PI * 2);
+  else ctx.rect(p.root.x * px - sw, -px * 0.02, sw * 2, px * 0.05);
+  ctx.fill();
+
+  ghosts.forEach((off, i) => drawPose(pose(traits, action, phase + off / action.duration, skin), 0.26 - i * 0.09));
+  drawPose(p, 1);
+  ctx.restore();
+}
+
+/** One character, fitted to a square cell. */
 export function render(
   ctx: CanvasRenderingContext2D,
   cell: number,
@@ -99,37 +147,6 @@ export function render(
   // Fit: tall characters scale down so a jump never leaves the cell.
   const rootH = RIG[0].size(traits).h;
   const px = Math.min(cell * 0.4, (cell * 0.76) / (rootH * 1.25));
-  const gx = cell / 2;
-  const gy = cell * 0.86;
-  const colors = skin.palette(traits);
-
-  const drawPose = (p: Pose, alpha: number) => {
-    for (const part of RIG) {
-      const draw = drawFnFor(skin, part.id);
-      if (!draw) continue;
-      const s = p[part.id];
-      ctx.save();
-      ctx.translate(gx + s.x * px, gy + s.y * px);
-      ctx.rotate((s.rot * Math.PI) / 180);
-      ctx.scale(s.sx, s.sy);
-      ctx.globalAlpha = s.o * alpha;
-      draw({ ctx, w: s.size.w * px, h: s.size.h * px, px, colors, theme, traits, swap: s.swap });
-      ctx.restore();
-    }
-  };
-
   ctx.clearRect(0, 0, cell, cell);
-  const p = pose(traits, action, phase, skin);
-
-  // Ground shadow shrinks as the character leaves the ground.
-  const lift = Math.max(0, -p.root.y);
-  const sw = p.body.size.w * px * (0.75 - lift * 1.2);
-  ctx.fillStyle = theme.shadow;
-  ctx.beginPath();
-  if (skin.scene.shadow === "soft") ctx.ellipse(gx + p.root.x * px, gy, sw, px * 0.05, 0, 0, Math.PI * 2);
-  else ctx.rect(gx + p.root.x * px - sw, gy - px * 0.02, sw * 2, px * 0.05);
-  ctx.fill();
-
-  ghosts.forEach((off, i) => drawPose(pose(traits, action, phase + off / action.duration, skin), 0.26 - i * 0.09));
-  drawPose(p, 1);
+  drawCharacter(ctx, traits, action, phase, skin, theme, { x: cell / 2, y: cell * 0.86, px }, ghosts);
 }

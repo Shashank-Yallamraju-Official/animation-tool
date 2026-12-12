@@ -4,6 +4,7 @@ import { nearest, type Action, type EaseName, type Track, type Wave } from "./ac
 import type { Character } from "./character";
 import { CURVES, WAVES } from "./curves";
 import { PART_IDS, PROPS, TRAIT_KEYS, type Traits } from "./rig";
+import type { Beat, CamKey, Scene } from "./scene";
 
 const EASES: readonly EaseName[] = ["linear", "inOut", "outBack"];
 
@@ -30,6 +31,7 @@ export type ToonData = {
   actions: Action[];
   skins: SkinData[];
   characters: PinnedCharacter[];
+  scenes: Scene[];
   errors: string[];
   dev: boolean;
 };
@@ -47,7 +49,7 @@ function lineOf(text: string, needle: string): number {
   return i < 0 ? 1 : i + 1;
 }
 
-export function assemble(src: { actions: Source[]; skins: Source[]; characters: Source[] }): Omit<ToonData, "dev"> {
+export function assemble(src: { actions: Source[]; skins: Source[]; characters: Source[]; scenes?: Source[] }): Omit<ToonData, "dev"> {
   const errors: string[] = [];
   const err = (s: Source, needle: string, msg: string) => errors.push(`${s.file}:${lineOf(s.text, needle)}  ${msg}`);
   const usable = (s: Source) => {
@@ -212,7 +214,71 @@ export function assemble(src: { actions: Source[]; skins: Source[]; characters: 
     characters.push({ name: idOf(s.file), seed: v.seed, overrides });
   }
 
+  // Scenes come last: they refer to actions and pinned characters by name.
+  const scenes: Scene[] = [];
+  const actionIds = actions.map((a) => a.id);
+  for (const s of (src.scenes ?? []).filter(usable)) {
+    const v = s.value as Record<string, unknown>;
+    if (!isNum(v.duration) || v.duration <= 0) {
+      err(s, "duration", `"duration" must be a number of seconds greater than 0.`);
+      continue;
+    }
+    const cast: Scene["cast"] = {};
+    for (const [who, raw] of Object.entries(isObj(v.cast) ? v.cast : {})) {
+      const m = isObj(raw) ? raw : {};
+      let character: Character | null = null;
+      if (typeof m.character === "string") {
+        const pc = characters.find((c) => c.name === m.character);
+        if (pc) character = { seed: pc.seed, overrides: pc.overrides };
+        else {
+          const names = characters.map((c) => c.name);
+          err(s, who, `"${who}" uses character "${m.character}", which is not pinned in data/characters.${names.length ? ` Did you mean "${nearest(m.character, names)}"?` : ""}`);
+        }
+      } else if (isNum(m.seed)) character = { seed: m.seed };
+      else err(s, who, `cast member "${who}" needs a "seed" number or a "character" name.`);
+      if (m.face !== undefined && m.face !== "left" && m.face !== "right") err(s, who, `"face" must be "left" or "right".`);
+      if (character) cast[who] = { character, x: isNum(m.x) ? m.x : 0, face: m.face === "left" ? "left" : "right" };
+    }
+    const names = Object.keys(cast);
+    const beats: Beat[] = [];
+    for (const raw of Array.isArray(v.beats) ? v.beats : []) {
+      const b = isObj(raw) ? raw : {};
+      const tag = `who: ${b.who}`;
+      if (!isNum(b.at)) err(s, tag, `every beat needs a numeric "at" time.`);
+      else if (!names.includes(String(b.who)))
+        err(s, tag, `beat at ${b.at}: "${b.who}" is not in the cast.${names.length ? ` Did you mean "${nearest(String(b.who), names)}"?` : ""}`);
+      else if (!actionIds.includes(String(b.do)))
+        err(s, `do: ${b.do}`, `beat at ${b.at}: unknown action "${b.do}". Did you mean "${nearest(String(b.do), actionIds)}"?`);
+      else
+        beats.push({
+          at: b.at,
+          who: String(b.who),
+          do: String(b.do),
+          for: isNum(b.for) && b.for > 0 ? b.for : undefined,
+          to: isNum(b.to) ? b.to : undefined,
+          say: typeof b.say === "string" ? b.say : undefined,
+          face: b.face === "left" || b.face === "right" ? b.face : undefined,
+        });
+    }
+    const camera: CamKey[] = [];
+    for (const raw of Array.isArray(v.camera) ? v.camera : []) {
+      const c = isObj(raw) ? raw : {};
+      if (!isNum(c.at)) err(s, "camera", `every camera key needs a numeric "at" time.`);
+      else camera.push({ at: c.at, x: isNum(c.x) ? c.x : 0, y: isNum(c.y) ? c.y : -1.1, zoom: isNum(c.zoom) && c.zoom > 0 ? c.zoom : 1 });
+    }
+    if (!camera.length) camera.push({ at: 0, x: 0, y: -1.1, zoom: 1 });
+    const bd = isObj(v.backdrop) ? v.backdrop : {};
+    scenes.push({
+      id: idOf(s.file),
+      duration: v.duration,
+      backdrop: { hue: isNum(bd.hue) ? bd.hue : 230, hills: isNum(bd.hills) ? Math.max(0, Math.min(6, Math.round(bd.hills))) : 3, seed: isNum(bd.seed) ? bd.seed : 1 },
+      cast,
+      beats: beats.sort((a, b) => a.at - b.at),
+      camera: camera.sort((a, b) => a.at - b.at),
+    });
+  }
+
   if (!actions.length) errors.push("data/actions  no valid actions found.");
   if (!skins.length) errors.push("data/skins  no valid skins found.");
-  return { actions, skins, characters, errors };
+  return { actions, skins, characters, scenes, errors };
 }

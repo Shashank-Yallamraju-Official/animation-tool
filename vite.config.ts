@@ -1,5 +1,5 @@
 import { defineConfig, type Plugin } from "vite";
-import { DATA_DIR, loadData, removeCharacter, template, writeCharacter } from "./tools/load";
+import { DATA_DIR, loadData, removeCharacter, template, writeCharacter, writeExport } from "./tools/load";
 
 const VID = "virtual:toon-data";
 const RID = "\0" + VID;
@@ -36,6 +36,23 @@ function toon(): Plugin {
             else if (req.method === "POST") writeCharacter(input);
             else throw new Error("unsupported method");
             res.end("ok");
+          } catch (e) {
+            res.statusCode = 400;
+            res.end((e as Error).message);
+          }
+        });
+      });
+
+      // The page records a scene and posts the clip here; it lands in out/.
+      server.middlewares.use("/__toon/export", (req, res) => {
+        const chunks: Buffer[] = [];
+        req.on("data", (c) => chunks.push(c));
+        req.on("end", () => {
+          try {
+            const name = new URL(req.url ?? "", "http://x").searchParams.get("name");
+            const path = writeExport(name, Buffer.concat(chunks));
+            server.config.logger.info(`wrote ${path}`);
+            res.end(path);
           } catch (e) {
             res.statusCode = 400;
             res.end((e as Error).message);

@@ -1,5 +1,5 @@
 <title>Toon bench</title>
-<meta name="claude:search" content="Toon bench is a character animation test grid. Eight generated cut-out style characters each loop through four actions: idle, speak, move and react. Every shape is a formula (superellipses, superformula, cycloids, harmonic blobs) and every skin is swappable. You can lock and reroll characters, and open any cell in a solo view with a scrubber, slow motion, onion skinning and trait sliders. A coverage matrix shows which actions animate which parts. A rigged 2D animation preview, like an animated model sheet.">
+<meta name="claude:search" content="Toon bench is a character animation test grid. Eight generated cut-out style characters each loop through four actions: idle, speak, move and react. Every shape is a formula (superellipses, superformula, cycloids, harmonic blobs) and every skin is swappable. You can lock and reroll characters, and open any cell in a solo view with a scrubber, slow motion, onion skinning and trait sliders. A coverage matrix shows which actions animate which parts. A scene view plays a short staged scene with a camera, speech bubbles and a timeline. A rigged 2D animation preview, like an animated model sheet.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400&display=swap">
 <style>
@@ -63,6 +63,20 @@ input[type="range"] { width: 100%; min-width: 0; accent-color: var(--accent); ma
 .traits label { font: 400 11px/1 var(--mono); color: var(--muted); }
 @media (max-width: 520px) { .solo { grid-template-columns: minmax(0, 1fr); } .solo canvas { max-width: 240px; margin: 0 auto; } }
 
+.bench { display: flex; flex-direction: column; gap: 14px; }
+.scene-body { display: flex; flex-direction: column; gap: 12px; }
+.scene .row { display: flex; align-items: center; gap: 10px; }
+.scene .name { font: 400 11px/1 var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#stage { aspect-ratio: 16 / 9; border-radius: 10px; }
+.empty { font-size: 13px; color: var(--muted); margin: 0; }
+.lanes { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 5px 0; align-items: center; --t: 0; }
+.who { font: 400 11px/1 var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.lane { position: relative; height: 18px; background: var(--cell); border: 1px solid var(--line); border-radius: 5px; cursor: pointer; touch-action: none; overflow: hidden; }
+.lane::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--t) * 100%); width: 1.5px; background: var(--fg); }
+.beat { position: absolute; top: 2px; bottom: 2px; border-radius: 3px; background: hsl(var(--h) 45% 55%); opacity: .85; min-width: 2px; }
+.beat.say { background-image: radial-gradient(circle at 7px 50%, var(--paper) 2.2px, transparent 2.8px); }
+.key { position: absolute; top: 4px; width: 8px; height: 8px; margin-left: -4px; background: var(--muted); transform: rotate(45deg); border-radius: 1px; }
+button[hidden] { display: none; }
 .coverage { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; overflow-x: auto; }
 .coverage table { border-collapse: collapse; width: 100%; font: 400 11px/1 var(--mono); color: var(--muted); }
 .coverage th { font-weight: 400; text-align: left; padding: 6px 8px 6px 0; }
@@ -75,6 +89,8 @@ input[type="range"] { width: 100%; min-width: 0; accent-color: var(--accent); ma
 <div class="wrap">
   <div class="bar">
     <h1>Toon bench</h1>
+    <button id="mode" aria-pressed="false" aria-label="Scene view" title="Scene view">
+      <svg viewBox="0 0 16 16"><rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="M6.8 6.2v3.6L10 8z"/></svg></button>
     <select id="skins" aria-label="Skin"></select>
     <button id="reroll" aria-label="Reroll characters" title="Reroll characters">
       <svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/><circle cx="5.8" cy="5.8" r=".5"/><circle cx="10.2" cy="10.2" r=".5"/><circle cx="8" cy="8" r=".5"/></svg></button>
@@ -88,6 +104,22 @@ input[type="range"] { width: 100%; min-width: 0; accent-color: var(--accent); ma
 
   <pre id="errors" hidden></pre>
 
+  <section class="scene" id="scene" hidden aria-label="Scene">
+    <p class="empty" id="scene-empty" hidden>No scenes yet. Add a file to data/scenes.</p>
+    <div class="scene-body" id="scene-body">
+      <canvas id="stage" role="img" aria-label="The scene"></canvas>
+      <div class="row">
+        <select id="scene-select" aria-label="Scene" title="Scene"></select>
+        <input type="range" id="scene-scrub" min="0" max="1000" value="0" aria-label="Scrub through the scene" title="Scrub through the scene">
+        <span class="name" id="scene-time"></span>
+        <button id="export" hidden aria-pressed="false" aria-label="Record the scene to a video file" title="Record the scene to out/ as a video">
+          <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg></button>
+      </div>
+      <div class="lanes" id="lanes"></div>
+    </div>
+  </section>
+
+  <div class="bench" id="bench">
   <section class="solo" id="solo" hidden aria-label="Solo view">
     <canvas id="solo-canvas" role="img" aria-label="Selected character"></canvas>
     <div class="side">
@@ -107,6 +139,7 @@ input[type="range"] { width: 100%; min-width: 0; accent-color: var(--accent); ma
 
   <div class="grid" id="grid"></div>
   <section class="coverage" id="coverage" hidden aria-label="Coverage matrix"><table id="coverage-table"></table></section>
+  </div>
 </div>
 
 <script>/*BUNDLE*/</script>

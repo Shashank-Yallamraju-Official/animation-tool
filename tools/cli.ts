@@ -13,7 +13,7 @@ function check() {
   const n = (k: number, w: string) => `${k} ${w}${k === 1 ? "" : "s"}`;
   console.log(
     `${data.errors.length ? red(n(data.errors.length, "error")) : "ok"}  ` +
-      dim(`${n(data.actions.length, "action")}, ${n(data.skins.length, "skin")}, ${n(data.characters.length, "pinned character")}`),
+      dim(`${n(data.actions.length, "action")}, ${n(data.skins.length, "skin")}, ${n(data.characters.length, "pinned character")}, ${n(data.scenes.length, "scene")}`),
   );
   return data;
 }

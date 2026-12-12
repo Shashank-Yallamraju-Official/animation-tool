@@ -4,7 +4,7 @@ import type { Param, ShapeSpec, SkinData } from "./data";
 import { RIG, type Traits } from "./rig";
 
 export type Colors = { body: string; head: string; limb: string; eye: string };
-export type Theme = { paper: string; shadow: string; ink: string };
+export type Theme = { paper: string; shadow: string; ink: string; dark: boolean };
 export type DrawCtx = {
   ctx: CanvasRenderingContext2D;
   w: number; // part size in px

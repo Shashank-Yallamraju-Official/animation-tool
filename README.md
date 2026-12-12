@@ -92,6 +92,32 @@ If a skin has no variant for a swap an action asks for, the base shape is used.
 The five skins: `soft` (superellipses, smooth), `cutout` (polygons, on twos), `gielis`
 (superformula, on threes), `cycloid` (rolling-circle line art, on ones), `harmonic` (Fourier blobs).
 
+### Scenes
+
+```yaml
+# data/scenes/hello.yaml
+duration: 12
+backdrop: { hue: 232, hills: 3, seed: 7 }     # ridges are sums of sines, with parallax
+cast:                                         # positions in character units; x = 0 is centre stage
+  ada: { seed: 4127, x: -4.6 }
+  bo: { character: moss, x: 1.3, face: left } # or a pinned character, by name
+beats:
+  - { at: 0.0, who: ada, do: move, to: -0.9, for: 3 }                 # walk to x = -0.9 over 3 s
+  - { at: 3.0, who: ada, do: speak, for: 2.4, say: "Is this the right planet?" }
+  - { at: 3.5, who: bo, do: react, for: 1.8 }
+camera:                                       # eased between keys; y is negative upward
+  - { at: 0, x: -1.7, zoom: 0.9 }
+  - { at: 3, x: 0.2, zoom: 1.15 }
+```
+
+A beat plays an action on one cast member from `at`, for `for` seconds or until that member's
+next beat. Outside a beat a character idles. `to` moves them across the stage, facing the way
+they walk; `face` overrides that; `say` shows a speech bubble for the length of the beat.
+
+Open the scene view with the screen icon in the toolbar. Scrub with the slider or by dragging on a
+timeline lane. In `npm run dev`, the record button plays the scene once and saves it to
+`out/<scene>.webm` (1280 by 720, 30 fps).
+
 ### Characters
 
 ```yaml
@@ -115,7 +141,8 @@ The page writes back to the same files: clicking a seed pins it as `data/charact
 | `src/curves.ts` | The shape formulas and the motion waves. Add a curve or a wave here and files can use it. |
 | `src/skins.ts` | Turns a skin file into a skin: one function draws every part from its formula. |
 | `src/render.ts` | `pose()` (state over time) and `render()` (one pose to one picture). Both pure. |
-| `src/main.ts` | The grid viewer. |
+| `src/scene.ts` | A scene's state at time t (who is where, doing what, camera) and how it is drawn. |
+| `src/main.ts`, `src/sceneview.ts` | The grid viewer and the scene view. |
 | `tools/`, `vite.config.ts`, `bin/toon.mjs` | File loading, the CLI, and the dev server plugin. |
 
 ## Rules
@@ -131,4 +158,4 @@ The page writes back to the same files: clicking a seed pins it as `data/charact
 2. Tuning loop: solo view, scrubber, slow motion, onion skinning, lock and reroll, sliders, coverage matrix (done)
 3. Files: characters, actions, and skins as files, hot reload, CLI (done)
 4. Artwork skins: formula-based parts, wave cadences, anchors, swap sets (done; imported SVG or PNG parts still to come)
-5. Scene: several characters, background, camera, timeline, export
+5. Scene: several characters, background, camera, timeline, export (done)

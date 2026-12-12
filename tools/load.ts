@@ -27,7 +27,7 @@ function readDir(kind: string): Source[] {
 }
 
 export function loadData(): Omit<ToonData, "dev"> {
-  return assemble({ actions: readDir("actions"), skins: readDir("skins"), characters: readDir("characters") });
+  return assemble({ actions: readDir("actions"), skins: readDir("skins"), characters: readDir("characters"), scenes: readDir("scenes") });
 }
 
 const safeName = (name: unknown) => (typeof name === "string" && /^[\w-]{1,40}$/.test(name) ? name : null);
@@ -54,3 +54,12 @@ export function removeCharacter(nameIn: unknown) {
 
 /** The page template, shared by the dev server and the static build. */
 export const template = () => readFileSync(join(ROOT, "index.template.html"), "utf8");
+
+/** Save a recorded clip to out/<name>.webm. */
+export function writeExport(nameIn: unknown, bytes: Buffer): string {
+  const name = safeName(nameIn);
+  if (!name) throw new Error("bad export name");
+  mkdirSync(join(ROOT, "out"), { recursive: true });
+  writeFileSync(join(ROOT, "out", `${name}.webm`), bytes);
+  return `out/${name}.webm`;
+}
